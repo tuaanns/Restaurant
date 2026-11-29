@@ -759,9 +759,14 @@ export function AdminDashboard({ onBackToPos, currentUser, initialTab = 'overvie
       const r = await api.getAdminStats();
       if (r?.stats) {
         setStats(r.stats);
+        setIsDbOffline(false);
         setLastSyncTime(new Date());
       }
-    } catch (e) {}
+    } catch (e) {
+      if (!e?.response || e.response.status >= 500) {
+        setIsDbOffline(true);
+      }
+    }
 
     try {
       const tRes = await api.getAdminTables();
@@ -1006,6 +1011,28 @@ export function AdminDashboard({ onBackToPos, currentUser, initialTab = 'overvie
       } finally {
         setIsSubmittingUser(false);
       }
+    }
+  };
+
+  const handleRenewUser = async (u) => {
+    const userObj = typeof u === 'object' ? u : users.find(item => String(item.id) === String(u));
+    if (!userObj) return;
+    if (userObj.id === 1 || userObj.username === 'admin' || userObj.is_primary_admin) {
+      alert('Tài khoản Quản trị viên chính không giới hạn thời hạn sử dụng.');
+      return;
+    }
+    try {
+      const res = await api.renewUser(userObj.id, 1);
+      if (res?.user) {
+        setUsers(prev => {
+          const next = prev.map(item => String(item.id) === String(userObj.id) ? { ...item, ...res.user } : item);
+          try { localStorage.setItem('aura_pos_admin_users', JSON.stringify(next)); } catch (e) {}
+          return next;
+        });
+      }
+      alert(res?.message || `Đã gia hạn tài khoản ${userObj.name} thêm 1 năm!`);
+    } catch (err) {
+      alert(err?.response?.data?.message || 'Không thể gia hạn tài khoản. Vui lòng thử lại!');
     }
   };
 
@@ -1942,6 +1969,7 @@ export function AdminDashboard({ onBackToPos, currentUser, initialTab = 'overvie
             onOpenAddUser={openAddUser}
             onOpenEditUser={openEditUser}
             onDeleteUser={handleDeleteUser}
+            onRenewUser={handleRenewUser}
             onOpenImportUser={() => setShowImportUserModal(true)}
           />
         )}
@@ -2175,6 +2203,20 @@ export function AdminDashboard({ onBackToPos, currentUser, initialTab = 'overvie
                     <option value="1">{t('admin.working')}</option>
                     <option value="0">{t('admin.locked')}</option>
                   </select>
+                </div>
+              )}
+
+              {!editingUser && (
+                <div style={{
+                  padding: '8px 10px',
+                  borderRadius: '6px',
+                  backgroundColor: '#fef3c7',
+                  border: '1px solid #fde68a',
+                  fontSize: '12px',
+                  color: '#92400e',
+                  fontWeight: 600
+                }}>
+                  ⏳ Tài khoản tạo mới sẽ có thời hạn sử dụng 1 năm kể từ ngày tạo.
                 </div>
               )}
 

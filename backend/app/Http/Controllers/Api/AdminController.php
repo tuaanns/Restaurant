@@ -1124,12 +1124,51 @@ class AdminController extends Controller
         $otherIncome = (float)$cashIncomeQuery->sum('amount');
         $netProfit = $totalRevenue + $otherIncome - $operatingExpenses;
 
+        // 5. Thống kê chi tiết món bị hủy trong ngày / khung giờ
+        $cancelledQuery = OrderItem::leftJoin('orders', 'order_items.order_id', '=', 'orders.id')
+            ->leftJoin('dining_tables', 'orders.table_id', '=', 'dining_tables.id')
+            ->leftJoin('products', 'order_items.product_id', '=', 'products.id')
+            ->where(function ($q) {
+                $q->where('order_items.status', 'cancelled')
+                  ->orWhere('orders.status', 'cancelled');
+            })
+            ->whereBetween('order_items.updated_at', ["{$reportDate} {$fromTimeFormatted}", "{$reportDate} {$toTimeFormatted}"]);
+
+        if ($search) {
+            $cancelledQuery->where(function ($q) use ($search) {
+                $q->where('order_items.product_name', 'like', "%{$search}%")
+                  ->orWhere('orders.order_code', 'like', "%{$search}%")
+                  ->orWhere('dining_tables.name', 'like', "%{$search}%");
+            });
+        }
+
+        $cancelledItems = $cancelledQuery->select(
+            'order_items.id',
+            'order_items.product_id',
+            'order_items.product_name',
+            DB::raw("COALESCE(products.code, CONCAT('MON', LPAD(COALESCE(order_items.product_id, order_items.id), 3, '0'))) as product_code"),
+            'order_items.quantity',
+            'order_items.price',
+            'order_items.subtotal',
+            'order_items.note as cancel_reason',
+            'order_items.updated_at as cancelled_at',
+            'orders.order_code',
+            'orders.cashier_name',
+            'dining_tables.name as table_name'
+        )->orderByDesc('order_items.updated_at')->get()->map(function ($row) {
+            $row->cancelled_at_formatted = $row->cancelled_at
+                ? Carbon::parse($row->cancelled_at)->timezone('Asia/Ho_Chi_Minh')->format('H:i d/m/Y')
+                : '';
+            return $row;
+        });
+
         return response()->json([
             'success' => true,
             'report_type' => $type,
             'date' => $reportDate,
             'orders' => $formattedOrders,
             'goods' => $goodsList,
+            'cancelled_items' => $cancelledItems,
             'summary' => [
                 'total_orders' => count($formattedOrders),
                 'total_revenue' => $totalRevenue,
@@ -1141,6 +1180,9 @@ class AdminController extends Controller
                 'operating_expenses' => $operatingExpenses,
                 'other_income' => $otherIncome,
                 'net_profit' => $netProfit,
+                'cancelled_count' => $cancelledItems->count(),
+                'cancelled_qty' => (int)$cancelledItems->sum('quantity'),
+                'cancelled_value' => (float)$cancelledItems->sum('subtotal'),
                 'branch_name' => 'QUÁN TRÀ',
                 'branch_address' => '103 Trần Hưng Đạo, Đặc khu Phú Quốc, Tỉnh An Giang',
             ]

@@ -6,6 +6,10 @@ class User {
   final String shift;
   final String phone;
   final String email;
+  final String? expiresAt;
+  final bool isPrimaryAdmin;
+  final bool isExpired;
+  final int? daysRemaining;
 
   User({
     required this.id,
@@ -15,6 +19,10 @@ class User {
     this.shift = 'Toàn ca',
     this.phone = '',
     this.email = '',
+    this.expiresAt,
+    this.isPrimaryAdmin = false,
+    this.isExpired = false,
+    this.daysRemaining,
   });
 
   factory User.fromJson(Map<String, dynamic> json) {
@@ -26,6 +34,12 @@ class User {
       shift: json['shift'] ?? 'Ca sáng (07:00 - 15:00)',
       phone: json['phone'] ?? '',
       email: json['email'] ?? '',
+      expiresAt: json['expires_at']?.toString(),
+      isPrimaryAdmin: json['is_primary_admin'] == true || json['id'] == 1 || json['username'] == 'admin',
+      isExpired: json['is_expired'] == true,
+      daysRemaining: json['days_remaining'] is int
+          ? json['days_remaining']
+          : int.tryParse(json['days_remaining']?.toString() ?? ''),
     );
   }
 }

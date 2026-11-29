@@ -190,6 +190,7 @@ export function ReportPrintModal({
   dateStr = '',
   orders = [],
   goods = [],
+  cancelledItems = [],
   summary = {},
   currentUser = null
 }) {
@@ -591,6 +592,39 @@ export function ReportPrintModal({
                     ) : (
                       <tr>
                         <td colSpan="4" style={{ border: '1px solid #000', padding: '8px', textAlign: 'center' }}>{t('admin.reports.noGoodsFound')}</td>
+                      </tr>
+                    )}
+                  </tbody>
+                </table>
+
+                {/* Mục III: Chi tiết món bị hủy */}
+                <div style={{ fontWeight: 800, fontSize: '11.5px', textTransform: 'uppercase', marginBottom: '4px', color: '#991b1b' }}>
+                  {t('admin.reports.sectionCancelled')} ({cancelledItems.length} {t('admin.reports.itemsCount')})
+                </div>
+                <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '11px', marginBottom: '14px' }}>
+                  <thead>
+                    <tr style={{ backgroundColor: '#fee2e2' }}>
+                      <th style={{ border: '1px solid #000', padding: '4px', textAlign: 'left' }}>{t('admin.reports.cancelledItem')}</th>
+                      <th style={{ border: '1px solid #000', padding: '4px', textAlign: 'left', width: '90px' }}>{t('admin.reports.cancelledTable')}</th>
+                      <th style={{ border: '1px solid #000', padding: '4px', textAlign: 'center', width: '40px' }}>{t('admin.reports.cancelledQty')}</th>
+                      <th style={{ border: '1px solid #000', padding: '4px', textAlign: 'right', width: '80px' }}>{t('admin.reports.cancelledValue')}</th>
+                      <th style={{ border: '1px solid #000', padding: '4px', textAlign: 'left' }}>{t('admin.reports.cancelledReason')}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {cancelledItems.length > 0 ? (
+                      cancelledItems.map((c, idx) => (
+                        <tr key={c.id || idx}>
+                          <td style={{ border: '1px solid #000', padding: '4px' }}>{formatDishName(c.product_name, c.product_code)}</td>
+                          <td style={{ border: '1px solid #000', padding: '4px' }}>{c.table_name ? formatTableName(c.table_name) : '—'}</td>
+                          <td style={{ border: '1px solid #000', padding: '4px', textAlign: 'center', fontWeight: 700 }}>{c.quantity}</td>
+                          <td style={{ border: '1px solid #000', padding: '4px', textAlign: 'right' }}>{formatCurrency(c.subtotal)}</td>
+                          <td style={{ border: '1px solid #000', padding: '4px' }}>{c.cancel_reason || '—'}</td>
+                        </tr>
+                      ))
+                    ) : (
+                      <tr>
+                        <td colSpan="5" style={{ border: '1px solid #000', padding: '8px', textAlign: 'center' }}>{t('admin.reports.noCancelledFound')}</td>
                       </tr>
                     )}
                   </tbody>

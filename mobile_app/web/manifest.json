@@ -1,11 +1,11 @@
 {
-    "name": "QUÁN TRÀ - POS",
+    "name": "QUÁN TRÀ",
     "short_name": "QUÁN TRÀ",
     "start_url": ".",
     "display": "standalone",
     "background_color": "#009688",
     "theme_color": "#009688",
-    "description": "QUÁN TRÀ POS Mobile App",
+    "description": "QUÁN TRÀ",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [

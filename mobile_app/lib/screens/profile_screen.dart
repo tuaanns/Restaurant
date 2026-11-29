@@ -741,6 +741,14 @@ class _ProfileScreenState extends State<ProfileScreen> {
               _buildCleanPlainRow(I18n.t('phone'), user.phone.isNotEmpty ? user.phone : '0949.085.842'),
               _buildCleanPlainRow(I18n.t('email'), user.email.isNotEmpty ? user.email : '${user.username}@aura.vn'),
               _buildCleanPlainRow(I18n.t('assignedShift'), user.shift),
+              _buildCleanPlainRow(
+                'Thời hạn sử dụng',
+                user.isPrimaryAdmin
+                    ? 'Vĩnh viễn (Quản trị viên chính)'
+                    : (user.expiresAt != null
+                        ? 'HSD: ${DateFormat('dd/MM/yyyy').format(DateTime.parse(user.expiresAt!).toLocal())}${user.daysRemaining != null ? ' (Còn ${user.daysRemaining} ngày)' : ''}'
+                        : '1 năm'),
+              ),
               _buildCleanPlainRow(I18n.t('workBranch'), '103 Trần Hưng Đạo, Phú Quốc'),
               _buildCleanPlainRow(I18n.t('checkinTime'), '07:00 ${I18n.t('today')}'),
 

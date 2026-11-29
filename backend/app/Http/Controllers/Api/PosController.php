@@ -616,6 +616,7 @@ class PosController extends Controller
             'order_id' => $order->id,
             'table_id' => $order->table_id,
             'paid_amount' => $paidAmount,
+            'payment_method' => $paymentMethod,
         ]);
 
         return response()->json([
@@ -973,20 +974,40 @@ class PosController extends Controller
             ], 401);
         }
 
-        $sinceId = (int)$request->input('since_id', 0);
+        // Ưu tiên Last-Event-ID do EventSource tự động gửi khi reconnect
+        $sinceId = (int)($request->header('Last-Event-ID') ?: $request->input('since_id', 0));
+        if ($sinceId === 0) {
+            $sinceId = (int)(\App\Models\PosEvent::max('id') ?? 0);
+        }
 
         return response()->stream(function () use ($sinceId) {
             @set_time_limit(30);
 
-            // Gửi ping khởi tạo kết nối
+            // Gửi ping khởi tạo kết nối kèm id hiện tại để browser cập nhật Last-Event-ID
+            echo "id: {$sinceId}\n";
             echo "event: connected\n";
-            echo "data: " . json_encode(['status' => 'connected', 'time' => date('Y-m-d H:i:s')]) . "\n\n";
+            echo "data: " . json_encode(['status' => 'connected', 'latest_id' => $sinceId, 'time' => date('Y-m-d H:i:s')]) . "\n\n";
             if (ob_get_level() > 0) ob_flush();
             flush();
 
             $currentId = $sinceId;
             $startTime = time();
-            $maxDuration = 20;
+            // Trên PHP built-in server (Windows cli-server) chỉ có 1 worker đơn luồng:
+            // không được giữ vòng lặp sleep lâu vì sẽ block toàn bộ API khác.
+            $maxDuration = (PHP_SAPI === 'cli-server') ? 0 : 20;
+
+            if ($maxDuration === 0) {
+                echo "retry: 2500\n";
+                $eventData = PosEventService::getEventsSince($currentId, 20);
+                if (!empty($eventData['events'])) {
+                    foreach ($eventData['events'] as $ev) {
+                        echo "id: " . $ev['id'] . "\n";
+                        echo "event: " . $ev['event_type'] . "\n";
+                        echo "data: " . json_encode($ev) . "\n\n";
+                        $currentId = max($currentId, (int)$ev['id']);
+                    }
+                }
+            }
 
             while (time() - $startTime < $maxDuration) {
                 if (connection_aborted()) {

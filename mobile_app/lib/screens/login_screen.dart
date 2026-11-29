@@ -55,7 +55,7 @@ class _LoginScreenState extends State<LoginScreen> {
     });
 
     try {
-      final user = await ApiService.login(username, password);
+      final user = await ApiService.login(username, password, rememberMe: _rememberMe);
       if (mounted) {
         widget.onLoginSuccess(user);
       }

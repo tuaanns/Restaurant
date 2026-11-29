@@ -23,6 +23,7 @@ class User extends Authenticatable
         'shift',
         'phone',
         'is_active',
+        'expires_at',
     ];
 
     protected $hidden = [
@@ -33,7 +34,27 @@ class User extends Authenticatable
     protected $casts = [
         'password' => 'hashed',
         'is_active' => 'boolean',
+        'expires_at' => 'datetime',
     ];
+
+    /**
+     * Kiểm tra tài khoản quản trị viên gốc (miễn thời hạn)
+     */
+    public function isPrimaryAdmin(): bool
+    {
+        return (int) $this->id === 1 || $this->username === 'admin';
+    }
+
+    /**
+     * Kiểm tra tài khoản đã hết hạn sử dụng chưa
+     */
+    public function isExpired(): bool
+    {
+        if ($this->isPrimaryAdmin() || !$this->expires_at) {
+            return false;
+        }
+        return $this->expires_at->isPast();
+    }
 
     /**
      * Kiểm tra vai trò Admin (Quản trị viên nhà hàng)

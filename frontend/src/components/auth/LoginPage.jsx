@@ -33,14 +33,14 @@ export function LoginPage({ onLoginSuccess }) {
     setLoading(true);
 
     try {
-      const res = await api.login(username.trim(), password);
+      const res = await api.login(username.trim(), password, rememberMe);
       if (res && res.user) {
         if (rememberMe) {
           localStorage.setItem('aura_remember_login', username.trim());
         } else {
           localStorage.removeItem('aura_remember_login');
         }
-        onLoginSuccess(res.user);
+        onLoginSuccess(res.user, rememberMe);
       }
     } catch (err) {
       if (err.isTimeout || err.code === 'ECONNABORTED' || (err.message && err.message.toLowerCase().includes('timeout'))) {

@@ -29,6 +29,7 @@ import { DatePicker } from '../ui/DatePicker';
 
 export function CashBookView({ currentUser = null }) {
   const { lang, t, formatCashCategory, formatCashTarget, formatCashCreatedBy } = useLanguage();
+  const [previewItem, setPreviewItem] = useState(null);
 
   // Column visibility state (matching KiotViet popover screenshot)
   const DEFAULT_COLUMNS = {
@@ -1317,6 +1318,20 @@ export function CashBookView({ currentUser = null }) {
                             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px' }}>
                               <button
                                 type="button"
+                                onClick={() => setPreviewItem(item)}
+                                title={t('admin.cashbook.previewVoucher') || 'Xem trước phiếu'}
+                                style={{
+                                  background: 'none',
+                                  border: 'none',
+                                  color: '#0284c7',
+                                  cursor: 'pointer',
+                                  padding: '4px'
+                                }}
+                              >
+                                <Eye size={15} />
+                              </button>
+                              <button
+                                type="button"
                                 onClick={() => handlePrintExisting(item)}
                                 title={t('admin.cashbook.print')}
                                 style={{
@@ -1379,6 +1394,173 @@ export function CashBookView({ currentUser = null }) {
         cancelText={t('cancel') || 'Hủy'}
         loading={isDeletingTx}
       />
+
+      {/* MODAL XEM TRƯỚC PHIẾU THU / PHIẾU CHI */}
+      {previewItem && (
+        <div
+          onClick={() => setPreviewItem(null)}
+          style={{
+            position: 'fixed',
+            inset: 0,
+            backgroundColor: 'rgba(15, 23, 42, 0.6)',
+            backdropFilter: 'blur(3px)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            zIndex: 350,
+            padding: '20px'
+          }}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              width: '560px',
+              maxWidth: '100%',
+              backgroundColor: '#ffffff',
+              borderRadius: '12px',
+              boxShadow: '0 20px 25px -5px rgba(0,0,0,0.2)',
+              overflow: 'hidden'
+            }}
+          >
+            <div style={{
+              padding: '14px 20px',
+              borderBottom: '1px solid #e2e8f0',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              backgroundColor: '#f8fafc'
+            }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontWeight: 800, fontSize: '15px', color: '#0f172a' }}>
+                <Eye size={18} color="#0284c7" />
+                <span>{t('admin.cashbook.previewVoucher') || 'Xem trước phiếu'} — {previewItem.code}</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPreviewItem(null)}
+                style={{ background: 'none', border: 'none', fontSize: '18px', cursor: 'pointer', color: '#64748b' }}
+              >
+                ×
+              </button>
+            </div>
+
+            <div style={{ padding: '24px 28px', fontSize: '13.5px', lineHeight: 1.6, color: '#1e293b' }}>
+              <div style={{ textAlign: 'center', marginBottom: '16px', paddingBottom: '12px', borderBottom: '1px solid #e2e8f0' }}>
+                <div style={{ fontWeight: 800, fontSize: '14px', color: '#0f172a' }}>QUÁN TRÀ</div>
+                <div style={{ fontSize: '11.5px', color: '#64748b' }}>103 Trần Hưng Đạo, Đặc khu Phú Quốc, Tỉnh An Giang</div>
+                <div style={{
+                  marginTop: '10px',
+                  fontSize: '18px',
+                  fontWeight: 900,
+                  color: previewItem.type === 'payment' ? '#b91c1c' : '#047857',
+                  textTransform: 'uppercase'
+                }}>
+                  {previewItem.type === 'payment'
+                    ? (t('admin.cashbook.printVoucherTitlePayment') || 'PHIẾU CHI')
+                    : (t('admin.cashbook.printVoucherTitleReceipt') || 'PHIẾU THU')}
+                </div>
+                <div style={{ fontSize: '12px', color: '#475569' }}>
+                  {previewItem.code} • {previewItem.transacted_at}
+                </div>
+              </div>
+
+              <div style={{ display: 'flex', padding: '5px 0', borderBottom: '1px dashed #e2e8f0' }}>
+                <span style={{ width: '160px', fontWeight: 600, color: '#475569' }}>
+                  {previewItem.type === 'payment' ? (t('admin.cashbook.printPayee') || 'Người nhận tiền:') : (t('admin.cashbook.printPayer') || 'Người nộp tiền:')}
+                </span>
+                <span style={{ flex: 1, fontWeight: 600 }}>{formatCashTarget(previewItem.target_name) || t('admin.cashbook.defaultTarget')}</span>
+              </div>
+              <div style={{ display: 'flex', padding: '5px 0', borderBottom: '1px dashed #e2e8f0' }}>
+                <span style={{ width: '160px', fontWeight: 600, color: '#475569' }}>{t('admin.cashbook.printMethod') || 'Phương thức:'}</span>
+                <span style={{ flex: 1 }}>{previewItem.payment_method === 'cash' ? t('admin.cashbook.fundCash') : t('admin.cashbook.fundBank')}</span>
+              </div>
+              <div style={{ display: 'flex', padding: '5px 0', borderBottom: '1px dashed #e2e8f0' }}>
+                <span style={{ width: '160px', fontWeight: 600, color: '#475569' }}>{t('admin.cashbook.printReason') || 'Lý do thu/chi:'}</span>
+                <span style={{ flex: 1 }}>{formatCashCategory(previewItem.category)}</span>
+              </div>
+              <div style={{ display: 'flex', padding: '5px 0', borderBottom: '1px dashed #e2e8f0' }}>
+                <span style={{ width: '160px', fontWeight: 600, color: '#475569' }}>{t('admin.cashbook.printNote') || 'Ghi chú:'}</span>
+                <span style={{ flex: 1, color: '#475569' }}>{previewItem.description || '—'}</span>
+              </div>
+              <div style={{ display: 'flex', padding: '5px 0', borderBottom: '1px dashed #e2e8f0' }}>
+                <span style={{ width: '160px', fontWeight: 600, color: '#475569' }}>{t('admin.cashbook.businessResultLabel') || 'Hạch toán KQKD:'}</span>
+                <span style={{ flex: 1, color: previewItem.is_business_result ? '#047857' : '#64748b', fontWeight: 600 }}>
+                  {previewItem.is_business_result
+                    ? (t('admin.cashbook.businessResultYes') || 'Có tính vào kết quả kinh doanh')
+                    : (t('admin.cashbook.businessResultNo') || 'Không tính vào kết quả kinh doanh')}
+                </span>
+              </div>
+
+              <div style={{
+                marginTop: '14px',
+                padding: '12px 14px',
+                borderRadius: '8px',
+                backgroundColor: previewItem.type === 'payment' ? '#fef2f2' : '#ecfdf5',
+                border: `1px solid ${previewItem.type === 'payment' ? '#fecaca' : '#a7f3d0'}`,
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                fontWeight: 800,
+                fontSize: '16px'
+              }}>
+                <span>{t('admin.cashbook.printAmount') || 'Số tiền:'}</span>
+                <span style={{ color: previewItem.type === 'payment' ? '#b91c1c' : '#047857' }}>
+                  {previewItem.type === 'payment' ? '−' : '+'}{formatMoney(previewItem.amount)}
+                </span>
+              </div>
+            </div>
+
+            <div style={{
+              padding: '12px 20px',
+              borderTop: '1px solid #e2e8f0',
+              backgroundColor: '#f8fafc',
+              display: 'flex',
+              justifyContent: 'flex-end',
+              gap: '10px'
+            }}>
+              <button
+                type="button"
+                onClick={() => setPreviewItem(null)}
+                style={{
+                  padding: '8px 16px',
+                  borderRadius: '6px',
+                  border: '1px solid #cbd5e1',
+                  backgroundColor: '#ffffff',
+                  color: '#475569',
+                  fontWeight: 600,
+                  fontSize: '13px',
+                  cursor: 'pointer'
+                }}
+              >
+                {t('close') || 'Đóng'}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const item = previewItem;
+                  setPreviewItem(null);
+                  handlePrintExisting(item);
+                }}
+                style={{
+                  padding: '8px 16px',
+                  borderRadius: '6px',
+                  border: 'none',
+                  backgroundColor: '#1B5E20',
+                  color: '#ffffff',
+                  fontWeight: 700,
+                  fontSize: '13px',
+                  cursor: 'pointer',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '6px'
+                }}
+              >
+                <Printer size={15} />
+                <span>{t('admin.cashbook.print') || 'In phiếu'}</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

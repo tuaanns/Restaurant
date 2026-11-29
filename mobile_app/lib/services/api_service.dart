@@ -1,18 +1,25 @@
 import 'dart:convert';
-import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/foundation.dart' show kIsWeb, defaultTargetPlatform, TargetPlatform;
 import 'package:http/http.dart' as http;
 import '../models/models.dart';
+import 'session_store.dart';
 
 class ApiService {
-  // Tự động nhận diện host đang truy cập (localhost:8088 -> localhost:8000, mobile -> LAN IP:8000)
+  // Tự động nhận diện host đang truy cập (Web -> Uri.base.host:8000, Windows/Desktop -> 127.0.0.1:8000, Mobile LAN -> 192.168.1.14:8000)
   static String get baseHost {
     if (kIsWeb) {
       final host = Uri.base.host;
       if (host.isNotEmpty) {
         return '$host:8000';
       }
+      return '127.0.0.1:8000';
     }
-    return '192.168.1.34:8000';
+    if (defaultTargetPlatform == TargetPlatform.windows ||
+        defaultTargetPlatform == TargetPlatform.macOS ||
+        defaultTargetPlatform == TargetPlatform.linux) {
+      return '127.0.0.1:8000';
+    }
+    return '192.168.1.14:8000';
   }
 
   static String get baseUrl => 'http://$baseHost/api/pos';
@@ -105,7 +112,7 @@ class ApiService {
   }
 
   // --- AUTHENTICATION ---
-  static Future<User> login(String username, String password) async {
+  static Future<User> login(String username, String password, {bool rememberMe = false}) async {
     final u = username.toLowerCase().trim();
     final p = password.trim();
 
@@ -122,13 +129,25 @@ class ApiService {
         if (data['token'] != null) {
           authToken = data['token'].toString();
         }
+        if (rememberMe && authToken != null && authToken!.isNotEmpty) {
+          SessionStore.save(json.encode({
+            'token': authToken,
+            'user': data['user'],
+          }));
+        } else {
+          SessionStore.clear();
+        }
         return currentUser!;
       } else {
         final msg = data['message'] ?? 'Tên đăng nhập hoặc mật khẩu không chính xác!';
         throw Exception(msg);
       }
     } catch (e) {
-      if (e.toString().contains('không chính xác') || e.toString().contains('không đúng')) {
+      if (e.toString().contains('không chính xác') ||
+          e.toString().contains('không đúng') ||
+          e.toString().contains('hết hạn') ||
+          e.toString().contains('tạm khóa') ||
+          e.toString().contains('gia hạn')) {
         rethrow;
       }
     }
@@ -167,9 +186,40 @@ class ApiService {
     throw Exception('Tài khoản hoặc mật khẩu không chính xác!');
   }
 
+  static void Function(String message)? onAccountBlocked;
+
+  static void _checkAccountBlocked(http.Response response) {
+    if (response.statusCode == 403) {
+      try {
+        final data = json.decode(response.body);
+        final code = data['code']?.toString();
+        if (code == 'ACCOUNT_EXPIRED' || code == 'ACCOUNT_LOCKED') {
+          final msg = data['message']?.toString() ?? 'Tài khoản đã hết hạn hoặc bị khóa!';
+          logout();
+          onAccountBlocked?.call(msg);
+        }
+      } catch (_) {}
+    }
+  }
+
+  static bool restoreSession() {
+    try {
+      final raw = SessionStore.load();
+      if (raw == null || raw.isEmpty) return false;
+      final data = json.decode(raw);
+      if (data is Map && data['token'] != null && data['user'] is Map) {
+        authToken = data['token'].toString();
+        currentUser = User.fromJson(Map<String, dynamic>.from(data['user']));
+        return authToken!.isNotEmpty;
+      }
+    } catch (_) {}
+    return false;
+  }
+
   static void logout() {
     currentUser = null;
     authToken = null;
+    SessionStore.clear();
   }
 
   // --- REAL-TIME SHIFT STATS ---
@@ -184,6 +234,8 @@ class ApiService {
         if (data['success'] == true && data['stats'] != null) {
           return ShiftStats.fromJson(data);
         }
+      } else {
+        _checkAccountBlocked(response);
       }
     } catch (_) {}
 
@@ -207,6 +259,8 @@ class ApiService {
           }
         }
         return tables;
+      } else {
+        _checkAccountBlocked(response);
       }
     } catch (_) {}
 

@@ -5,6 +5,8 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use Illuminate\Http\Request;
 use App\Models\User;
+use App\Services\PosEventService;
+use Carbon\Carbon;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -12,6 +14,34 @@ use Illuminate\Support\Str;
 
 class AuthController extends Controller
 {
+    /**
+     * Chuẩn hóa dữ liệu tài khoản trả về cho Web & Mobile App
+     */
+    private function formatUserPayload(User $user): array
+    {
+        $isPrimary = $user->isPrimaryAdmin();
+        $isExpired = $user->isExpired();
+        $daysRemaining = null;
+        if (!$isPrimary && $user->expires_at) {
+            $daysRemaining = (int) Carbon::now()->startOfDay()->diffInDays($user->expires_at->copy()->startOfDay(), false);
+        }
+
+        return [
+            'id' => $user->id,
+            'name' => $user->name,
+            'username' => $user->username,
+            'email' => $user->email,
+            'role' => $user->role, // 'admin' hoặc 'cashier'
+            'shift' => $user->shift,
+            'phone' => $user->phone,
+            'is_active' => (bool) $user->is_active,
+            'is_primary_admin' => $isPrimary,
+            'expires_at' => $isPrimary || !$user->expires_at ? null : $user->expires_at->toIso8601String(),
+            'is_expired' => $isExpired,
+            'days_remaining' => $daysRemaining,
+            'created_at' => $user->created_at?->toIso8601String(),
+        ];
+    }
     /**
      * Đăng nhập hệ thống POS / Admin
      */
@@ -45,7 +75,17 @@ class AuthController extends Controller
         if (!$user->is_active) {
             return response()->json([
                 'success' => false,
+                'code' => 'ACCOUNT_LOCKED',
                 'message' => 'Tài khoản này đã bị tạm khóa, vui lòng liên hệ quản trị viên!',
+            ], 403);
+        }
+
+        if ($user->isExpired()) {
+            return response()->json([
+                'success' => false,
+                'code' => 'ACCOUNT_EXPIRED',
+                'message' => 'Tài khoản đã hết hạn sử dụng (1 năm). Vui lòng liên hệ Quản trị viên để gia hạn!',
+                'expires_at' => $user->expires_at?->toIso8601String(),
             ], 403);
         }
 
@@ -56,15 +96,7 @@ class AuthController extends Controller
             'success' => true,
             'message' => 'Đăng nhập thành công!',
             'token' => $token,
-            'user' => [
-                'id' => $user->id,
-                'name' => $user->name,
-                'username' => $user->username,
-                'email' => $user->email,
-                'role' => $user->role, // 'admin' hoặc 'cashier'
-                'shift' => $user->shift,
-                'phone' => $user->phone,
-            ],
+            'user' => $this->formatUserPayload($user),
         ]);
     }
 
@@ -81,17 +113,26 @@ class AuthController extends Controller
             ], 401);
         }
 
+        if (!$user->is_active) {
+            return response()->json([
+                'success' => false,
+                'code' => 'ACCOUNT_LOCKED',
+                'message' => 'Tài khoản này đã bị tạm khóa, vui lòng liên hệ quản trị viên!',
+            ], 403);
+        }
+
+        if ($user->isExpired()) {
+            return response()->json([
+                'success' => false,
+                'code' => 'ACCOUNT_EXPIRED',
+                'message' => 'Tài khoản đã hết hạn sử dụng (1 năm). Vui lòng liên hệ Quản trị viên để gia hạn!',
+                'expires_at' => $user->expires_at?->toIso8601String(),
+            ], 403);
+        }
+
         return response()->json([
             'success' => true,
-            'user' => [
-                'id' => $user->id,
-                'name' => $user->name,
-                'username' => $user->username,
-                'email' => $user->email,
-                'role' => $user->role,
-                'shift' => $user->shift,
-                'phone' => $user->phone,
-            ]
+            'user' => $this->formatUserPayload($user),
         ]);
     }
 
@@ -115,9 +156,7 @@ class AuthController extends Controller
      */
     public function getUsers()
     {
-        $users = User::select('id', 'name', 'username', 'email', 'role', 'shift', 'phone', 'is_active', 'created_at')
-            ->orderBy('id')
-            ->get();
+        $users = User::orderBy('id')->get()->map(fn (User $u) => $this->formatUserPayload($u));
 
         return response()->json([
             'success' => true,
@@ -126,7 +165,7 @@ class AuthController extends Controller
     }
 
     /**
-     * Tạo tài khoản nhân viên mới (Admin)
+     * Tạo tài khoản nhân viên mới (Admin) - Mặc định có thời hạn 1 năm
      */
     public function createUser(Request $request)
     {
@@ -149,12 +188,15 @@ class AuthController extends Controller
             'shift' => $request->input('shift', 'Ca sáng (07:00 - 15:00)'),
             'phone' => $request->input('phone', ''),
             'is_active' => true,
+            'expires_at' => Carbon::now()->addYear(),
         ]);
+
+        PosEventService::emit('user_updated', ['user_id' => $user->id, 'action' => 'created']);
 
         return response()->json([
             'success' => true,
-            'message' => 'Đã tạo tài khoản thành công!',
-            'user' => $user
+            'message' => 'Đã tạo tài khoản thành công (thời hạn 1 năm)!',
+            'user' => $this->formatUserPayload($user)
         ]);
     }
 
@@ -232,9 +274,10 @@ class AuthController extends Controller
                     'shift' => $shift,
                     'phone' => $phone,
                     'is_active' => true,
+                    'expires_at' => Carbon::now()->addYear(),
                 ]);
 
-                $createdUsers[] = $user;
+                $createdUsers[] = $this->formatUserPayload($user);
                 $imported++;
             }
             DB::commit();
@@ -295,10 +338,56 @@ class AuthController extends Controller
 
         $user->update($userData);
 
+        PosEventService::emit('user_updated', ['user_id' => $user->id, 'action' => 'updated']);
+
         return response()->json([
             'success' => true,
             'message' => 'Cập nhật thông tin nhân viên thành công!',
-            'user' => $user
+            'user' => $this->formatUserPayload($user->fresh())
+        ]);
+    }
+
+    /**
+     * Gia hạn thời gian sử dụng tài khoản thêm 1 năm (Admin)
+     */
+    public function renewUser(Request $request, $id)
+    {
+        $user = User::find($id);
+        if (!$user) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Không tìm thấy tài khoản nhân viên!'
+            ], 404);
+        }
+
+        if ($user->isPrimaryAdmin()) {
+            return response()->json([
+                'success' => true,
+                'message' => 'Tài khoản Quản trị viên chính không giới hạn thời hạn sử dụng.',
+                'user' => $this->formatUserPayload($user)
+            ]);
+        }
+
+        $years = (int) $request->input('years', 1);
+        $years = max(1, min(5, $years));
+
+        $baseDate = ($user->expires_at && $user->expires_at->isFuture())
+            ? $user->expires_at->copy()
+            : Carbon::now();
+
+        $user->expires_at = $baseDate->addYears($years);
+        $user->save();
+
+        PosEventService::emit('user_updated', [
+            'user_id' => $user->id,
+            'action' => 'renewed',
+            'expires_at' => $user->expires_at->toIso8601String(),
+        ]);
+
+        return response()->json([
+            'success' => true,
+            'message' => "Đã gia hạn tài khoản thêm {$years} năm (đến " . $user->expires_at->format('d/m/Y') . ")!",
+            'user' => $this->formatUserPayload($user->fresh())
         ]);
     }
 

@@ -17,9 +17,23 @@ axios.interceptors.request.use((config) => {
   return config;
 });
 
+// Tự động xử lý khi tài khoản bị khóa hoặc hết hạn sử dụng (1 năm)
+axios.interceptors.response.use(
+  (response) => response,
+  (error) => {
+    const status = error?.response?.status;
+    const code = error?.response?.data?.code;
+    const url = error?.config?.url || '';
+    if (status === 403 && (code === 'ACCOUNT_EXPIRED' || code === 'ACCOUNT_LOCKED') && !url.includes('/auth/login')) {
+      window.dispatchEvent(new CustomEvent('aura_account_blocked', { detail: error.response.data }));
+    }
+    return Promise.reject(error);
+  }
+);
+
 export const api = {
   // === XÁC THỰC & TÀI KHOẢN (AUTH) ===
-  login: async (username, password) => {
+  login: async (username, password, rememberMe = false) => {
     const trimmedUsername = (username || '').trim();
     try {
       const res = await axios.post(`${API_ROOT}/auth/login`, { username: trimmedUsername, password });
@@ -27,9 +41,13 @@ export const api = {
         sessionStorage.setItem('pos_token', res.data.token);
         sessionStorage.setItem('pos_user', JSON.stringify(res.data.user));
         sessionStorage.removeItem('pos_offline_mode');
-        // Xóa sạch vĩnh viễn ở localStorage để mở cửa sổ/tab mới luôn bắt buộc đăng nhập
-        localStorage.removeItem('pos_token');
-        localStorage.removeItem('pos_user');
+        if (rememberMe) {
+          localStorage.setItem('pos_token', res.data.token);
+          localStorage.setItem('pos_user', JSON.stringify(res.data.user));
+        } else {
+          localStorage.removeItem('pos_token');
+          localStorage.removeItem('pos_user');
+        }
       }
       return res.data;
     } catch (err) {
@@ -134,6 +152,11 @@ export const api = {
 
   updateUser: async (id, userData) => {
     const res = await axios.patch(`${API_ROOT}/auth/users/${id}`, userData);
+    return res.data;
+  },
+
+  renewUser: async (id, years = 1) => {
+    const res = await axios.post(`${API_ROOT}/auth/users/${id}/renew`, { years });
     return res.data;
   },
 

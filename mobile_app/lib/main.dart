@@ -23,7 +23,7 @@ class AuraPosMobileApp extends StatelessWidget {
       valueListenable: I18n.currentLocale,
       builder: (context, locale, _) {
         return MaterialApp(
-          title: 'QUÁN TRÀ - POS',
+          title: 'QUÁN TRÀ',
           debugShowCheckedModeBanner: false,
           theme: ThemeData(
             fontFamily: 'Roboto',
@@ -56,11 +56,25 @@ class _PosRootControllerState extends State<PosRootController> {
   void initState() {
     super.initState();
     I18n.currentLocale.addListener(_onLocaleChanged);
-    ApiService.currentUser = null;
+    _isLoggedIn = ApiService.restoreSession();
+    ApiService.onAccountBlocked = (msg) {
+      if (!mounted) return;
+      setState(() {
+        _isLoggedIn = false;
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(msg),
+          backgroundColor: const Color(0xFFDC2626),
+          duration: const Duration(seconds: 5),
+        ),
+      );
+    };
   }
 
   @override
   void dispose() {
+    ApiService.onAccountBlocked = null;
     I18n.currentLocale.removeListener(_onLocaleChanged);
     super.dispose();
   }
@@ -84,8 +98,8 @@ class _PosRootControllerState extends State<PosRootController> {
 
     return PosMainScreen(
       onLogout: () {
+        ApiService.logout();
         setState(() {
-          ApiService.currentUser = null;
           _isLoggedIn = false;
         });
       },

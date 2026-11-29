@@ -4,7 +4,7 @@ import {
   Search, Plus, FileSpreadsheet, MoreHorizontal,
   ChevronLeft, ChevronRight, Trash2, Edit3, Check,
   X, Filter, Download, Printer, RotateCcw, Users,
-  UserCheck, Shield, Calendar, Phone, Mail
+  UserCheck, Shield, Calendar, Phone, Mail, RefreshCw
 } from 'lucide-react';
 import { useLanguage } from '../../i18n/LanguageContext';
 import { DatePicker } from '../ui/DatePicker';
@@ -15,6 +15,7 @@ export function StaffView({
   onOpenAddUser,
   onOpenEditUser,
   onDeleteUser,
+  onRenewUser,
   onOpenImportUser
 }) {
   const { t } = useLanguage();
@@ -608,6 +609,7 @@ export function StaffView({
                   <th style={{ padding: '12px 14px' }}>{t('admin.shift') || 'Ca làm việc'}</th>
                   <th style={{ padding: '12px 14px' }}>{t('admin.phone') || 'Số điện thoại'}</th>
                   <th style={{ padding: '12px 14px' }}>{t('admin.email') || 'Email'}</th>
+                  <th style={{ padding: '12px 14px', textAlign: 'center' }}>Thời hạn</th>
                   <th style={{ padding: '12px 14px', textAlign: 'center' }}>{t('status') || 'Trạng thái'}</th>
                   <th style={{ padding: '12px 14px', textAlign: 'center' }}>{t('actions') || 'Thao tác'}</th>
                 </tr>
@@ -633,6 +635,7 @@ export function StaffView({
                   <td style={{ padding: '10px 14px' }}>—</td>
                   <td style={{ padding: '10px 14px' }}>—</td>
                   <td style={{ padding: '10px 14px' }}>—</td>
+                  <td style={{ padding: '10px 14px', textAlign: 'center' }}>—</td>
                   <td style={{ padding: '10px 14px', textAlign: 'center', color: '#059669' }}>
                     {filteredUsers.filter(u => u.is_active !== undefined ? Boolean(u.is_active) : true).length} {t('admin.activeStaff') || 'đang làm'}
                   </td>
@@ -744,6 +747,66 @@ export function StaffView({
                         {u.email || '—'}
                       </td>
 
+                      {/* Thời hạn */}
+                      <td style={{ padding: '10px 14px', textAlign: 'center', whiteSpace: 'nowrap' }}>
+                        {(() => {
+                          if (isMainAdmin || u.is_primary_admin) {
+                            return (
+                              <span style={{
+                                padding: '2px 8px',
+                                borderRadius: '12px',
+                                fontSize: '11.5px',
+                                fontWeight: 700,
+                                backgroundColor: '#eff6ff',
+                                color: '#1d4ed8'
+                              }}>
+                                Vĩnh viễn
+                              </span>
+                            );
+                          }
+                          if (!u.expires_at) {
+                            return <span style={{ fontSize: '12px', color: THEME.slateMuted }}>1 năm</span>;
+                          }
+                          const expDate = new Date(u.expires_at);
+                          const isExp = Boolean(u.is_expired) || expDate < new Date();
+                          const daysLeft = u.days_remaining !== undefined && u.days_remaining !== null
+                            ? u.days_remaining
+                            : Math.ceil((expDate - new Date()) / (1000 * 60 * 60 * 24));
+                          const dateStr = expDate.toLocaleDateString('vi-VN');
+                          if (isExp) {
+                            return (
+                              <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '2px' }}>
+                                <span style={{
+                                  padding: '2px 8px',
+                                  borderRadius: '12px',
+                                  fontSize: '11px',
+                                  fontWeight: 700,
+                                  backgroundColor: '#fef2f2',
+                                  color: '#dc2626'
+                                }}>
+                                  Hết hạn ({dateStr})
+                                </span>
+                              </div>
+                            );
+                          }
+                          const isSoon = daysLeft <= 30;
+                          return (
+                            <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '2px' }}>
+                              <span style={{
+                                padding: '2px 8px',
+                                borderRadius: '12px',
+                                fontSize: '11px',
+                                fontWeight: 600,
+                                backgroundColor: isSoon ? '#fff7ed' : '#f0fdf4',
+                                color: isSoon ? '#ea580c' : '#15803d'
+                              }}>
+                                {dateStr} ({daysLeft} ngày)
+                              </span>
+                            </div>
+                          );
+                        })()}
+                      </td>
+
                       {/* Trạng thái */}
                       <td style={{ padding: '10px 14px', textAlign: 'center' }}>
                         <span style={{
@@ -764,6 +827,31 @@ export function StaffView({
                       {/* Actions */}
                       <td style={{ padding: '10px 14px', textAlign: 'center', whiteSpace: 'nowrap' }}>
                         <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+                          {!isMainAdmin && !u.is_primary_admin && onRenewUser && (
+                            <button
+                              onClick={() => onRenewUser(u)}
+                              title="Gia hạn thêm 1 năm"
+                              style={{
+                                padding: '5px 8px',
+                                borderRadius: '6px',
+                                color: '#b45309',
+                                backgroundColor: '#fef3c7',
+                                border: 'none',
+                                cursor: 'pointer',
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: '4px',
+                                fontSize: '11px',
+                                fontWeight: 700,
+                                transition: 'all 0.12s ease'
+                              }}
+                              onMouseEnter={e => e.currentTarget.style.backgroundColor = '#fde68a'}
+                              onMouseLeave={e => e.currentTarget.style.backgroundColor = '#fef3c7'}
+                            >
+                              <RefreshCw size={12} />
+                              <span>+1 năm</span>
+                            </button>
+                          )}
                           <button
                             onClick={() => onOpenEditUser(u)}
                             title={t('edit') || 'Sửa nhân viên'}
@@ -814,7 +902,7 @@ export function StaffView({
 
                 {filteredUsers.length === 0 && (
                   <tr>
-                    <td colSpan={9} style={{ padding: '60px 20px', textAlign: 'center', color: THEME.slateMuted }}>
+                    <td colSpan={10} style={{ padding: '60px 20px', textAlign: 'center', color: THEME.slateMuted }}>
                       <Users size={36} color="#cbd5e1" style={{ margin: '0 auto 10px', display: 'block' }} />
                       <p style={{ margin: 0, fontSize: '14px', fontWeight: 600 }}>{t('noResultsFound') || 'Không tìm thấy nhân viên phù hợp'}</p>
                     </td>

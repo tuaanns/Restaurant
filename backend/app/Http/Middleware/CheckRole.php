@@ -30,7 +30,17 @@ class CheckRole
         if (!$user->is_active) {
             return response()->json([
                 'success' => false,
+                'code' => 'ACCOUNT_LOCKED',
                 'message' => 'Tài khoản của bạn đã bị tạm khóa, vui lòng liên hệ quản trị viên!',
+            ], 403);
+        }
+
+        // 2b. Tài khoản hết hạn sử dụng (1 năm)
+        if ($user->isExpired()) {
+            return response()->json([
+                'success' => false,
+                'code' => 'ACCOUNT_EXPIRED',
+                'message' => 'Tài khoản đã hết hạn sử dụng (1 năm). Vui lòng liên hệ Quản trị viên để gia hạn!',
             ], 403);
         }
 

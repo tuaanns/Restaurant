@@ -58,9 +58,12 @@ export function App() {
   // Bắt buộc phải đăng nhập khi vừa mở web/app. Phiên đăng nhập chỉ duy trì trong tab qua sessionStorage
   const [currentUser, setCurrentUser] = useState(() => {
     try {
-      localStorage.removeItem('pos_user');
-      localStorage.removeItem('pos_token');
-      const saved = sessionStorage.getItem('pos_user');
+      const saved = sessionStorage.getItem('pos_user') || localStorage.getItem('pos_user');
+      if (saved && !sessionStorage.getItem('pos_user')) {
+        sessionStorage.setItem('pos_user', saved);
+        const savedToken = localStorage.getItem('pos_token');
+        if (savedToken) sessionStorage.setItem('pos_token', savedToken);
+      }
       return saved ? JSON.parse(saved) : null;
     } catch (e) {
       return null;
@@ -69,7 +72,7 @@ export function App() {
 
   const [currentView, setCurrentView] = useState(() => {
     try {
-      const savedUser = sessionStorage.getItem('pos_user');
+      const savedUser = sessionStorage.getItem('pos_user') || localStorage.getItem('pos_user');
       const user = savedUser ? JSON.parse(savedUser) : null;
       if (user && user.role === 'admin') {
         const hash = typeof window !== 'undefined' ? window.location.hash || '' : '';
@@ -283,6 +286,7 @@ export function App() {
 
   // Real-time Event Stream & Fallback Polling Cursor (Đồng bộ bàn, bếp, thanh toán tức thì < 0.2s)
   const lastEventIdRef = useRef(0);
+  const processedEventIdsRef = useRef(new Set());
 
   useEffect(() => {
     if (!currentUser?.id) return;
@@ -293,6 +297,12 @@ export function App() {
 
     const handleIncomingEvent = (event) => {
       if (!event || !isSubscribed) return;
+      if (event.id) {
+        const eid = Number(event.id);
+        if (processedEventIdsRef.current.has(eid)) return;
+        processedEventIdsRef.current.add(eid);
+        lastEventIdRef.current = Math.max(lastEventIdRef.current, eid);
+      }
       const { event_type, payload } = event;
 
       if (event_type === 'table_updated') {
@@ -314,6 +324,7 @@ export function App() {
         } else if (payload?.action === 'checkout') {
           showToast('✓ Bàn vừa được thanh toán thành công!', 'success');
         }
+        window.dispatchEvent(new Event('aura_pos_data_changed'));
       } else if (event_type === 'kitchen_updated') {
         window.dispatchEvent(new CustomEvent('aura_kitchen_updated', { detail: payload }));
       } else if (event_type === 'order_paid') {
@@ -324,7 +335,19 @@ export function App() {
           }
         }).catch(() => {});
         setIsPaymentOpen(false);
-        showToast('✓ Đã xác nhận thanh toán chuyển khoản VietQR!', 'success');
+        if (payload?.payment_method === 'qr_banking' || !payload?.payment_method) {
+          showToast('✓ Đã xác nhận thanh toán chuyển khoản VietQR!', 'success');
+        }
+        window.dispatchEvent(new Event('aura_pos_data_changed'));
+      } else if (event_type === 'user_updated') {
+        if (payload?.user_id && Number(payload.user_id) === Number(currentUser?.id)) {
+          api.getMe().then((res) => {
+            if (res?.user && isSubscribed) {
+              setCurrentUser(prev => ({ ...prev, ...res.user }));
+            }
+          }).catch(() => {});
+        }
+        window.dispatchEvent(new Event('aura_pos_data_changed'));
       }
     };
 
@@ -359,6 +382,14 @@ export function App() {
         } catch (err) {}
       });
 
+      eventSource.addEventListener('user_updated', (e) => {
+        try {
+          const data = JSON.parse(e.data);
+          if (data.id) lastEventIdRef.current = Math.max(lastEventIdRef.current, Number(data.id));
+          handleIncomingEvent(data);
+        } catch (err) {}
+      });
+
       eventSource.addEventListener('cycle_end', (e) => {
         try {
           const data = JSON.parse(e.data);
@@ -377,18 +408,40 @@ export function App() {
     fallbackInterval = setInterval(async () => {
       if (!isSubscribed) return;
       try {
+        const isFirstSync = lastEventIdRef.current === 0;
         const res = await api.getLatestEvents(lastEventIdRef.current);
-        if (res && res.success && Array.isArray(res.events) && res.events.length > 0) {
-          res.events.forEach((ev) => {
-            if (ev.id) lastEventIdRef.current = Math.max(lastEventIdRef.current, Number(ev.id));
-            handleIncomingEvent(ev);
-          });
+        if (res && res.success) {
+          if (isFirstSync) {
+            if (res.latest_id) lastEventIdRef.current = Number(res.latest_id);
+            else if (Array.isArray(res.events) && res.events.length > 0) {
+              const maxId = Math.max(...res.events.map(e => Number(e.id || 0)));
+              lastEventIdRef.current = maxId;
+              res.events.forEach(ev => { if (ev.id) processedEventIdsRef.current.add(Number(ev.id)); });
+            }
+          } else if (Array.isArray(res.events) && res.events.length > 0) {
+            res.events.forEach((ev) => {
+              if (ev.id) lastEventIdRef.current = Math.max(lastEventIdRef.current, Number(ev.id));
+              handleIncomingEvent(ev);
+            });
+          }
         }
       } catch (err) {}
     }, 2500);
 
+    const handleAccountBlocked = (e) => {
+      const msg = e?.detail?.message || 'Tài khoản của bạn đã hết hạn sử dụng hoặc bị khóa!';
+      sessionStorage.removeItem('pos_token');
+      sessionStorage.removeItem('pos_user');
+      localStorage.removeItem('pos_token');
+      localStorage.removeItem('pos_user');
+      setCurrentUser(null);
+      showToast(msg, 'error');
+    };
+    window.addEventListener('aura_account_blocked', handleAccountBlocked);
+
     return () => {
       isSubscribed = false;
+      window.removeEventListener('aura_account_blocked', handleAccountBlocked);
       if (eventSource) {
         eventSource.close();
       }
@@ -399,11 +452,15 @@ export function App() {
   }, [currentUser?.id]);
 
   // Auth Handlers
-  const handleLoginSuccess = (user) => {
+  const handleLoginSuccess = (user, rememberMe = false) => {
     try {
       sessionStorage.setItem('pos_user', JSON.stringify(user));
-      localStorage.removeItem('pos_user');
-      localStorage.removeItem('pos_token');
+      if (rememberMe || localStorage.getItem('pos_token')) {
+        localStorage.setItem('pos_user', JSON.stringify(user));
+      } else {
+        localStorage.removeItem('pos_user');
+        localStorage.removeItem('pos_token');
+      }
     } catch (e) {}
     setCurrentUser(user);
     if (user.role === 'admin') {

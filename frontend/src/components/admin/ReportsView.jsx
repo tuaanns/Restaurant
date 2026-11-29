@@ -57,6 +57,7 @@ export function ReportsView({
   const [customerSearch, setCustomerSearch] = useState('');
   const [paymentFilter, setPaymentFilter] = useState('all'); // 'all', 'cash', 'qr_banking', 'card'
   const [statusFilter, setStatusFilter] = useState('all'); // 'all', 'paid', 'active'
+  const [cancelledItems, setCancelledItems] = useState([]);
 
   // Đồng hồ thời gian thực (Real-time clock) cập nhật từng giây cho Ngày lập
   const [liveNow, setLiveNow] = useState(() => new Date());
@@ -178,6 +179,7 @@ export function ReportsView({
 
         setOrders(fetchedOrders);
         setGoods(fetchedGoods);
+        setCancelledItems(res.cancelled_items || []);
         setSummary(fetchedSummary);
       }
     } catch (err) {
@@ -589,6 +591,92 @@ export function ReportsView({
                 <td style={{ padding: '7px 10px', textAlign: 'right', fontWeight: 700 }}>{item.quantity}</td>
                 <td style={{ padding: '7px 10px', textAlign: 'right', fontWeight: 700 }}>{formatCurrency(item.revenue)}</td>
                 <td style={{ padding: '7px 10px', textAlign: 'right', color: '#047857', fontWeight: 600 }}>{item.percentage}%</td>
+              </tr>
+            ))
+          )}
+        </tbody>
+      </table>
+    </div>
+  );
+
+  // ─── RENDER BẢNG MÓN BỊ HỦY (CANCELLED ITEMS TABLE) ───
+  const renderCancelledItemsTable = (isSectionHeader = false) => (
+    <div>
+      {isSectionHeader && (
+        <div style={{
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          margin: '20px 0 8px 0',
+          paddingBottom: '4px',
+          borderBottom: '1.5px solid #dc2626'
+        }}>
+          <div style={{ fontWeight: 800, fontSize: '13px', color: '#b91c1c', textTransform: 'uppercase' }}>
+            {t('admin.reports.sectionCancelled')} ({cancelledItems.length} {t('admin.reports.itemsCount')})
+          </div>
+        </div>
+      )}
+
+      <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '12px' }}>
+        <thead>
+          <tr style={{ backgroundColor: '#fee2e2', color: '#991b1b' }}>
+            <th style={{ padding: '8px 10px', textAlign: 'left', fontWeight: 700, width: '110px' }}>{t('admin.reports.goodsCode')}</th>
+            <th style={{ padding: '8px 10px', textAlign: 'left', fontWeight: 700 }}>{t('admin.reports.cancelledItem')}</th>
+            <th style={{ padding: '8px 10px', textAlign: 'left', fontWeight: 700, width: '150px' }}>{t('admin.reports.cancelledTable')}</th>
+            <th style={{ padding: '8px 10px', textAlign: 'right', fontWeight: 700, width: '75px' }}>{t('admin.reports.cancelledQty')}</th>
+            <th style={{ padding: '8px 10px', textAlign: 'right', fontWeight: 700, width: '120px' }}>{t('admin.reports.cancelledValue')}</th>
+            <th style={{ padding: '8px 10px', textAlign: 'left', fontWeight: 700, width: '180px' }}>{t('admin.reports.cancelledReason')}</th>
+            <th style={{ padding: '8px 10px', textAlign: 'center', fontWeight: 700, width: '120px' }}>{t('admin.reports.cancelledTime')}</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr style={{ backgroundColor: '#fff1f2', fontWeight: 700, color: '#9f1239' }}>
+            <td colSpan="3" style={{ padding: '8px 10px' }}>
+              {t('admin.reports.totalCancelledSummary')} {cancelledItems.length} {t('admin.reports.itemsCount')}
+            </td>
+            <td style={{ padding: '8px 10px', textAlign: 'right' }}>
+              {cancelledItems.reduce((acc, c) => acc + Number(c.quantity || 0), 0)}
+            </td>
+            <td style={{ padding: '8px 10px', textAlign: 'right' }}>
+              {formatCurrency(cancelledItems.reduce((acc, c) => acc + Number(c.subtotal || 0), 0))}
+            </td>
+            <td colSpan="2" style={{ padding: '8px 10px' }}></td>
+          </tr>
+
+          {loading ? (
+            <tr>
+              <td colSpan="7" style={{ padding: '20px', textAlign: 'center', color: '#64748b' }}>
+                {t('admin.reports.loadingLiveDb')}
+              </td>
+            </tr>
+          ) : cancelledItems.length === 0 ? (
+            <tr>
+              <td colSpan="7" style={{ padding: '20px', textAlign: 'center', color: '#64748b' }}>
+                {t('admin.reports.noCancelledFound')}
+              </td>
+            </tr>
+          ) : (
+            cancelledItems.map((item, index) => (
+              <tr
+                key={item.id || index}
+                style={{
+                  borderBottom: '1px solid #e2e8f0',
+                  backgroundColor: index % 2 === 0 ? '#ffffff' : '#fef2f2'
+                }}
+              >
+                <td style={{ padding: '7px 10px', fontWeight: 600, color: '#991b1b' }}>{item.product_code}</td>
+                <td style={{ padding: '7px 10px', fontWeight: 600 }}>{formatDishName(item.product_name, item.product_code)}</td>
+                <td style={{ padding: '7px 10px', color: '#475569' }}>
+                  {item.table_name ? formatTableName(item.table_name) : '—'} {item.order_code ? `• ${item.order_code}` : ''}
+                </td>
+                <td style={{ padding: '7px 10px', textAlign: 'right', fontWeight: 700, color: '#dc2626' }}>{item.quantity}</td>
+                <td style={{ padding: '7px 10px', textAlign: 'right', fontWeight: 700, color: '#dc2626' }}>{formatCurrency(item.subtotal)}</td>
+                <td style={{ padding: '7px 10px', color: '#64748b', fontStyle: item.cancel_reason ? 'normal' : 'italic' }}>
+                  {item.cancel_reason || '—'}
+                </td>
+                <td style={{ padding: '7px 10px', textAlign: 'center', color: '#64748b', fontSize: '11.5px' }}>
+                  {item.cancelled_at_formatted || '—'}
+                </td>
               </tr>
             ))
           )}
@@ -1287,11 +1375,12 @@ export function ReportsView({
 
               {/* BẢNG DỮ LIỆU BÁO CÁO */}
               
-              {/* === TRƯỜNG HỢP 1: BÁO CÁO CUỐI NGÀY (BAO GỒM CẢ BÁN HÀNG LẪN HÀNG HÓA) === */}
+              {/* === TRƯỜNG HỢP 1: BÁO CÁO CUỐI NGÀY (BAO GỒM CẢ BÁN HÀNG, HÀNG HÓA & MÓN BỊ HỦY) === */}
               {reportType === 'report_end_of_day' && (
                 <div>
                   {renderOrdersTable(true)}
                   {renderGoodsTable(true)}
+                  {renderCancelledItemsTable(true)}
                 </div>
               )}
 
@@ -1393,6 +1482,7 @@ export function ReportsView({
         dateStr={formatDisplayDate(selectedDate)}
         orders={orders}
         goods={goods}
+        cancelledItems={cancelledItems}
         summary={summary}
         currentUser={currentUser}
       />

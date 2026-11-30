@@ -381,7 +381,19 @@ function StatusBadge({ active }) {
 }
 
 export function AdminDashboard({ onBackToPos, currentUser, initialTab = 'overview', onLogout = () => {}, onUpdateCurrentUser, onTabChange }) {
-  const { t, formatTableName, formatAreaName, formatDishName, formatCategoryName, formatDishUnit, formatPromoName } = useLanguage();
+  const { lang, t, formatTableName, formatAreaName, formatDishName, formatCategoryName, formatDishUnit, formatPromoName } = useLanguage();
+  const localeMap = { vi: 'vi-VN', en: 'en-US', ko: 'ko-KR', ru: 'ru-RU' };
+  const currentLocale = localeMap[lang] || 'vi-VN';
+
+  const [adminToast, setAdminToast] = useState(null);
+  const toastTimerRef = useRef(null);
+  const showAdminToast = (message, type = 'success') => {
+    if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    setAdminToast({ message, type });
+    toastTimerRef.current = setTimeout(() => {
+      setAdminToast(null);
+    }, 4500);
+  };
 
   const [userDropdownOpen, setUserDropdownOpen] = useState(false);
   const userDropdownRef = useRef(null);
@@ -614,7 +626,16 @@ export function AdminDashboard({ onBackToPos, currentUser, initialTab = 'overvie
   const [newUserShift, setNewUserShift] = useState('Ca sáng (07:00 - 15:00)');
   const [newUserPhone, setNewUserPhone] = useState('');
   const [newUserIsActive, setNewUserIsActive] = useState(true);
+  const [newUserDurationYears, setNewUserDurationYears] = useState('1');
   const [isSubmittingUser, setIsSubmittingUser] = useState(false);
+
+  // ── Renew Account Confirmation Modal ──
+  const [renewModalState, setRenewModalState] = useState({
+    isOpen: false,
+    user: null,
+    years: 1,
+    loading: false,
+  });
 
   // ── Product modal ──
   const [showAddProductModal, setShowAddProductModal] = useState(false);
@@ -957,6 +978,7 @@ export function AdminDashboard({ onBackToPos, currentUser, initialTab = 'overvie
     setNewUserShift('Ca sáng (07:00 - 15:00)');
     setNewUserPhone('');
     setNewUserIsActive(true);
+    setNewUserDurationYears('1');
     setShowAddUserModal(true);
   };
 
@@ -970,6 +992,7 @@ export function AdminDashboard({ onBackToPos, currentUser, initialTab = 'overvie
     setNewUserShift(u.shift || 'Ca sáng (07:00 - 15:00)');
     setNewUserPhone(u.phone || '');
     setNewUserIsActive(u.is_active !== undefined ? Boolean(u.is_active) : true);
+    setNewUserDurationYears('');
     setShowAddUserModal(true);
   };
 
@@ -977,6 +1000,9 @@ export function AdminDashboard({ onBackToPos, currentUser, initialTab = 'overvie
     e.preventDefault();
     if (isSubmittingUser) return;
     setIsSubmittingUser(true);
+
+    const parsedYears = Number(newUserDurationYears);
+    const isPrimaryTarget = editingUser && (editingUser.id === 1 || editingUser.username === 'admin' || editingUser.is_primary_admin);
 
     const payload = {
       name: newUserName.trim(),
@@ -989,6 +1015,11 @@ export function AdminDashboard({ onBackToPos, currentUser, initialTab = 'overvie
     };
     if (newUserPassword.trim()) {
       payload.password = newUserPassword.trim();
+    }
+    if (!editingUser) {
+      payload.duration_years = parsedYears >= 1 ? Math.min(20, Math.floor(parsedYears)) : 1;
+    } else if (!isPrimaryTarget && newUserDurationYears !== '' && parsedYears >= 1) {
+      payload.duration_years = Math.min(20, Math.floor(parsedYears));
     }
 
     setShowAddUserModal(false);
@@ -1023,20 +1054,24 @@ export function AdminDashboard({ onBackToPos, currentUser, initialTab = 'overvie
             return next;
           });
         }
+        showAdminToast(res?.message || (t('update') + ' OK'), 'success');
       } catch (err) {
         console.warn('API updateUser warning:', err);
+        showAdminToast(err?.response?.data?.message || t('admin.renewErrorMsg'), 'error');
       } finally {
         setIsSubmittingUser(false);
       }
     } else {
       if (!newUserPassword.trim() || newUserPassword.trim().length < 6) {
-        alert('Vui lòng nhập mật khẩu tối thiểu 6 ký tự!');
+        alert(t('admin.minPasswordAlert') || 'Vui lòng nhập mật khẩu tối thiểu 6 ký tự!');
         setIsSubmittingUser(false);
         setShowAddUserModal(true);
         return;
       }
       const tempId = Date.now();
-      const created = { id: tempId, ...payload };
+      const previewExp = new Date();
+      previewExp.setFullYear(previewExp.getFullYear() + (payload.duration_years || 1));
+      const created = { id: tempId, ...payload, expires_at: previewExp.toISOString() };
       setUsers(prev => {
         const next = [...prev, created];
         try { localStorage.setItem('aura_pos_admin_users', JSON.stringify(next)); } catch (e) {}
@@ -1052,33 +1087,59 @@ export function AdminDashboard({ onBackToPos, currentUser, initialTab = 'overvie
             return next;
           });
         }
+        showAdminToast(res?.message || t('admin.createUserTitle'), 'success');
       } catch (err) {
         console.warn('API createUser warning:', err);
+        showAdminToast(err?.response?.data?.message || t('admin.renewErrorMsg'), 'error');
       } finally {
         setIsSubmittingUser(false);
       }
     }
   };
 
-  const handleRenewUser = async (u) => {
+  const handleRenewUser = (u) => {
     const userObj = typeof u === 'object' ? u : users.find(item => String(item.id) === String(u));
     if (!userObj) return;
     if (userObj.id === 1 || userObj.username === 'admin' || userObj.is_primary_admin) {
-      alert('Tài khoản Quản trị viên chính không giới hạn thời hạn sử dụng.');
+      showAdminToast(t('admin.renewPrimaryAdminNote') || 'Tài khoản Quản trị viên chính không giới hạn thời hạn sử dụng.', 'info');
       return;
     }
+    setRenewModalState({
+      isOpen: true,
+      user: userObj,
+      years: 1,
+      loading: false,
+    });
+  };
+
+  const confirmRenewUser = async () => {
+    const userObj = renewModalState.user;
+    if (!userObj || renewModalState.loading) return;
+    const years = Math.max(1, Math.min(20, Number(renewModalState.years) || 1));
+    setRenewModalState(prev => ({ ...prev, loading: true }));
     try {
-      const res = await api.renewUser(userObj.id, 1);
+      const res = await api.renewUser(userObj.id, years);
+      let newExpStr = '';
       if (res?.user) {
         setUsers(prev => {
           const next = prev.map(item => String(item.id) === String(userObj.id) ? { ...item, ...res.user } : item);
           try { localStorage.setItem('aura_pos_admin_users', JSON.stringify(next)); } catch (e) {}
           return next;
         });
+        if (res.user.expires_at) {
+          newExpStr = new Date(res.user.expires_at).toLocaleDateString(currentLocale);
+        }
       }
-      alert(res?.message || `Đã gia hạn tài khoản ${userObj.name} thêm 1 năm!`);
+      setRenewModalState({ isOpen: false, user: null, years: 1, loading: false });
+      const msgTpl = t('admin.renewSuccessMsg') || 'Đã gia hạn tài khoản {name} thêm {years} năm (đến {date})!';
+      const successMsg = msgTpl
+        .replace('{name}', userObj.name || userObj.username)
+        .replace('{years}', String(years))
+        .replace('{date}', newExpStr || '...');
+      showAdminToast(successMsg, 'success');
     } catch (err) {
-      alert(err?.response?.data?.message || 'Không thể gia hạn tài khoản. Vui lòng thử lại!');
+      setRenewModalState(prev => ({ ...prev, loading: false }));
+      showAdminToast(err?.response?.data?.message || t('admin.renewErrorMsg') || 'Không thể gia hạn tài khoản. Vui lòng thử lại!', 'error');
     }
   };
 
@@ -1280,7 +1341,7 @@ export function AdminDashboard({ onBackToPos, currentUser, initialTab = 'overvie
   };
   const handleSaveTable = async (e) => {
     e.preventDefault();
-    if (!tableName.trim()) return alert('Vui lòng nhập tên bàn/phòng');
+    if (!tableName.trim()) return alert(t('admin.enterTableNameAlert') || 'Vui lòng nhập tên bàn/phòng');
     const areaObj = areas.find(a => String(a.id) === String(tableAreaId));
     const payload = {
       name: tableName.trim(),
@@ -1353,7 +1414,7 @@ export function AdminDashboard({ onBackToPos, currentUser, initialTab = 'overvie
   const openEditArea = (a) => { setEditingArea(a); setAreaName(a.name); setShowAreaModal(true); };
   const handleSaveArea = async (e) => {
     e.preventDefault();
-    if (!areaName.trim()) return alert('Vui lòng nhập tên khu vực');
+    if (!areaName.trim()) return alert(t('admin.enterAreaNameAlert') || 'Vui lòng nhập tên khu vực');
     const payload = { name: areaName.trim() };
     setShowAreaModal(false);
 
@@ -1474,7 +1535,7 @@ export function AdminDashboard({ onBackToPos, currentUser, initialTab = 'overvie
 
   const handleSaveCustomer = async (e) => {
     e.preventDefault();
-    if (!customerName.trim()) return alert('Vui lòng nhập tên khách hàng');
+    if (!customerName.trim()) return alert(t('admin.enterCustomerNameAlert') || 'Vui lòng nhập tên khách hàng');
 
     const payload = {
       name: customerName.trim(),
@@ -2210,7 +2271,7 @@ export function AdminDashboard({ onBackToPos, currentUser, initialTab = 'overvie
                 <input
                   required={!editingUser}
                   type="password"
-                  placeholder={editingUser ? '••••••••' : 'Tối thiểu 6 ký tự'}
+                  placeholder={editingUser ? '••••••••' : (t('admin.minPasswordChars') || 'Tối thiểu 6 ký tự')}
                   value={newUserPassword}
                   onChange={e => setNewUserPassword(e.target.value)}
                   style={inputStyle}
@@ -2254,17 +2315,108 @@ export function AdminDashboard({ onBackToPos, currentUser, initialTab = 'overvie
                 </div>
               )}
 
-              {!editingUser && (
-                <div style={{
-                  padding: '8px 10px',
-                  borderRadius: '6px',
-                  backgroundColor: '#fef3c7',
-                  border: '1px solid #fde68a',
-                  fontSize: '12px',
-                  color: '#92400e',
-                  fontWeight: 600
-                }}>
-                  ⏳ Tài khoản tạo mới sẽ có thời hạn sử dụng 1 năm kể từ ngày tạo.
+              {!(editingUser && (editingUser.id === 1 || editingUser.username === 'admin' || editingUser.is_primary_admin)) && (
+                <div>
+                  <label style={labelStyle}>{t('admin.accountDurationYears') || 'Thời hạn sử dụng (năm)'}:</label>
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', marginTop: '6px', alignItems: 'center' }}>
+                    {editingUser && (
+                      <button
+                        type="button"
+                        onClick={() => setNewUserDurationYears('')}
+                        style={{
+                          padding: '6px 10px',
+                          borderRadius: '6px',
+                          fontSize: '12px',
+                          fontWeight: 700,
+                          cursor: 'pointer',
+                          border: newUserDurationYears === '' ? '1.5px solid #1B5E20' : '1px solid #cbd5e1',
+                          backgroundColor: newUserDurationYears === '' ? '#E8F5E9' : '#ffffff',
+                          color: newUserDurationYears === '' ? '#1B5E20' : '#475569'
+                        }}
+                      >
+                        {t('admin.keepCurrentExpiry') || 'Giữ nguyên'}
+                      </button>
+                    )}
+                    {[1, 2, 3, 5].map(yr => (
+                      <button
+                        key={yr}
+                        type="button"
+                        onClick={() => setNewUserDurationYears(String(yr))}
+                        style={{
+                          padding: '6px 11px',
+                          borderRadius: '6px',
+                          fontSize: '12px',
+                          fontWeight: 700,
+                          cursor: 'pointer',
+                          border: String(newUserDurationYears) === String(yr) ? '1.5px solid #1B5E20' : '1px solid #cbd5e1',
+                          backgroundColor: String(newUserDurationYears) === String(yr) ? '#E8F5E9' : '#ffffff',
+                          color: String(newUserDurationYears) === String(yr) ? '#1B5E20' : '#475569'
+                        }}
+                      >
+                        {yr} {t('admin.yearUnit') || 'năm'}
+                      </button>
+                    ))}
+                    <input
+                      type="number"
+                      min="1"
+                      max="20"
+                      placeholder={t('admin.customYearsLabel') || 'Số năm'}
+                      value={newUserDurationYears}
+                      onChange={e => setNewUserDurationYears(e.target.value)}
+                      style={{
+                        width: '92px',
+                        padding: '6px 8px',
+                        borderRadius: '6px',
+                        border: '1px solid #cbd5e1',
+                        fontSize: '12.5px',
+                        fontWeight: 700,
+                        textAlign: 'center',
+                        outline: 'none'
+                      }}
+                    />
+                  </div>
+                  {(() => {
+                    const yrNum = Number(newUserDurationYears);
+                    if (!editingUser) {
+                      const validYr = yrNum >= 1 ? Math.min(20, Math.floor(yrNum)) : 1;
+                      const est = new Date();
+                      est.setFullYear(est.getFullYear() + validYr);
+                      const estStr = est.toLocaleDateString(currentLocale);
+                      const noteTpl = t('admin.newAccountExpiryNote') || '⏳ Tài khoản tạo mới sẽ có thời hạn sử dụng {years} năm kể từ ngày tạo (đến {date}).';
+                      return (
+                        <div style={{
+                          marginTop: '8px',
+                          padding: '8px 10px',
+                          borderRadius: '6px',
+                          backgroundColor: '#fef3c7',
+                          border: '1px solid #fde68a',
+                          fontSize: '12px',
+                          color: '#92400e',
+                          fontWeight: 600
+                        }}>
+                          {noteTpl.replace('{years}', String(validYr)).replace('{date}', estStr)}
+                        </div>
+                      );
+                    }
+                    const currentExpText = editingUser.expires_at
+                      ? new Date(editingUser.expires_at).toLocaleDateString(currentLocale)
+                      : (t('admin.oneYear') || '1 năm');
+                    if (newUserDurationYears !== '' && yrNum >= 1) {
+                      const validYr = Math.min(20, Math.floor(yrNum));
+                      const est = new Date();
+                      est.setFullYear(est.getFullYear() + validYr);
+                      return (
+                        <div style={{ marginTop: '6px', fontSize: '11.5px', color: '#1B5E20', fontWeight: 600 }}>
+                          {t('admin.estimatedExpiry') || 'Hết hạn dự kiến'}: <strong>{est.toLocaleDateString(currentLocale)}</strong> ({validYr} {t('admin.yearUnit') || 'năm'})
+                        </div>
+                      );
+                    }
+                    return (
+                      <div style={{ marginTop: '6px', fontSize: '11.5px', color: '#64748b' }}>
+                        {t('admin.currentExpiry') || 'Thời hạn hiện tại'}: <strong>{currentExpText}</strong>
+                      </div>
+                    );
+                  })()}
                 </div>
               )}
 
@@ -2750,6 +2902,143 @@ export function AdminDashboard({ onBackToPos, currentUser, initialTab = 'overvie
           alert(res?.message || t('admin.importUserSuccess') || 'Đã nhập thành công danh sách nhân viên!');
         }}
       />
+
+      {/* ══════════════ MODAL: RENEW ACCOUNT CONFIRMATION ══════════════ */}
+      {renewModalState.isOpen && renewModalState.user && (
+        <div style={{ position: 'fixed', inset: 0, backgroundColor: 'rgba(15,23,42,0.65)', backdropFilter: 'blur(3px)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 400, padding: '20px' }}>
+          <div style={{ width: '430px', maxWidth: '100%', backgroundColor: '#ffffff', borderRadius: '14px', padding: '24px', boxShadow: '0 24px 38px -6px rgba(0,0,0,0.22)', border: '1px solid #e2e8f0' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '14px' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                <div style={{ width: '36px', height: '36px', borderRadius: '10px', backgroundColor: '#fef3c7', color: '#b45309', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                  <Clock size={19} />
+                </div>
+                <h3 style={{ margin: 0, fontSize: '16px', fontWeight: 800, color: '#0f172a' }}>
+                  {t('admin.renewModalTitle') || 'Gia hạn tài khoản'}
+                </h3>
+              </div>
+              <button
+                onClick={() => !renewModalState.loading && setRenewModalState({ isOpen: false, user: null, years: 1, loading: false })}
+                style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#64748b' }}
+              >
+                <X size={20} />
+              </button>
+            </div>
+
+            <div style={{ fontSize: '13px', color: '#475569', lineHeight: 1.5, marginBottom: '14px' }}>
+              {t('admin.renewModalConfirmDesc') || 'Chọn số năm muốn cộng thêm vào thời hạn sử dụng cho tài khoản:'}{' '}
+              <strong style={{ color: '#0f172a' }}>{renewModalState.user.name}</strong>{' '}
+              (<span style={{ fontFamily: 'monospace', color: '#1B5E20' }}>{renewModalState.user.username}</span>)
+            </div>
+
+            <div style={{ marginBottom: '14px' }}>
+              <label style={labelStyle}>{t('admin.renewAddYearsLabel') || 'Thời gian gia hạn thêm'}:</label>
+              <div style={{ display: 'flex', gap: '8px', marginTop: '6px', alignItems: 'center' }}>
+                {[1, 2, 3, 5].map(yr => (
+                  <button
+                    key={yr}
+                    type="button"
+                    onClick={() => setRenewModalState(prev => ({ ...prev, years: yr }))}
+                    style={{
+                      flex: 1,
+                      padding: '8px 6px',
+                      borderRadius: '8px',
+                      fontSize: '12.5px',
+                      fontWeight: 700,
+                      cursor: 'pointer',
+                      border: Number(renewModalState.years) === yr ? '1.5px solid #1B5E20' : '1px solid #cbd5e1',
+                      backgroundColor: Number(renewModalState.years) === yr ? '#E8F5E9' : '#ffffff',
+                      color: Number(renewModalState.years) === yr ? '#1B5E20' : '#475569'
+                    }}
+                  >
+                    +{yr} {t('admin.yearUnit') || 'năm'}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {(() => {
+              const curExp = renewModalState.user.expires_at ? new Date(renewModalState.user.expires_at) : null;
+              const base = curExp && curExp > new Date() ? new Date(curExp.getTime()) : new Date();
+              const addYr = Math.max(1, Math.min(20, Number(renewModalState.years) || 1));
+              const nextExp = new Date(base.getTime());
+              nextExp.setFullYear(nextExp.getFullYear() + addYr);
+              return (
+                <div style={{
+                  padding: '10px 12px',
+                  borderRadius: '8px',
+                  backgroundColor: '#f0fdf4',
+                  border: '1px solid #bbf7d0',
+                  fontSize: '12.5px',
+                  color: '#166534',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: '4px',
+                  marginBottom: '18px'
+                }}>
+                  {curExp && (
+                    <div>
+                      {t('admin.currentExpiry') || 'Thời hạn hiện tại'}: <strong>{curExp.toLocaleDateString(currentLocale)}</strong>
+                    </div>
+                  )}
+                  <div>
+                    {t('admin.renewNewExpiryPreview') || 'Ngày hết hạn mới sau khi gia hạn'}: <strong style={{ fontSize: '13.5px', color: '#15803d' }}>{nextExp.toLocaleDateString(currentLocale)}</strong>
+                  </div>
+                </div>
+              );
+            })()}
+
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px' }}>
+              <button
+                type="button"
+                disabled={renewModalState.loading}
+                onClick={() => setRenewModalState({ isOpen: false, user: null, years: 1, loading: false })}
+                style={btnSecondary}
+              >
+                {t('cancel')}
+              </button>
+              <button
+                type="button"
+                disabled={renewModalState.loading}
+                onClick={confirmRenewUser}
+                style={{ ...btnPrimary, opacity: renewModalState.loading ? 0.7 : 1 }}
+              >
+                <CheckCircle size={15} />
+                <span>{renewModalState.loading ? '...' : (t('admin.renewConfirmBtn') || 'Xác nhận gia hạn')}</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ══════════════ ADMIN TOAST NOTIFICATION ══════════════ */}
+      {adminToast && (
+        <div style={{
+          position: 'fixed',
+          top: '20px',
+          right: '20px',
+          zIndex: 9999,
+          backgroundColor: adminToast.type === 'error' ? '#dc2626' : (adminToast.type === 'info' ? '#0284c7' : '#15803d'),
+          color: '#ffffff',
+          padding: '12px 18px',
+          borderRadius: '10px',
+          boxShadow: '0 12px 28px rgba(0,0,0,0.22)',
+          display: 'flex',
+          alignItems: 'center',
+          gap: '10px',
+          fontSize: '13.5px',
+          fontWeight: 700,
+          maxWidth: '420px'
+        }}>
+          {adminToast.type === 'error' ? <AlertCircle size={18} /> : <CheckCircle size={18} />}
+          <span>{adminToast.message}</span>
+          <button
+            onClick={() => setAdminToast(null)}
+            style={{ background: 'none', border: 'none', color: '#ffffff', cursor: 'pointer', opacity: 0.85, padding: '0 2px', marginLeft: '4px' }}
+          >
+            <X size={15} />
+          </button>
+        </div>
+      )}
 
     </div>
   );

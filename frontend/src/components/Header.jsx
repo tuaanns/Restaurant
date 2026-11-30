@@ -221,7 +221,7 @@ export function Header({
                 gap: '4px'
               }}
             >
-              <span>Đơn</span>
+              <span>{t('admin.orderTabShort') || 'Đơn'}</span>
               {itemCount > 0 && (
                 <span style={{
                   backgroundColor: '#ef4444',

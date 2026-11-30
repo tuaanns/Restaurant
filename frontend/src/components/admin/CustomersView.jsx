@@ -1087,12 +1087,12 @@ export function CustomersView({
             <div style={{ marginTop: '8px', display: 'flex', flexDirection: 'column', gap: '6px' }}>
               <DatePicker
                 value={createdFrom}
-                placeholder="Từ ngày"
+                placeholder={t('admin.fromDate') || 'Từ ngày'}
                 onChange={e => { setCreatedFrom(e.target.value); setCurrentPage(1); }}
               />
               <DatePicker
                 value={createdTo}
-                placeholder="Đến ngày"
+                placeholder={t('admin.toDate') || 'Đến ngày'}
                 onChange={e => { setCreatedTo(e.target.value); setCurrentPage(1); }}
               />
             </div>

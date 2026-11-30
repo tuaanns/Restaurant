@@ -418,7 +418,7 @@ export function OrderPanel({
           {isMobile && onBackToTables && (
             <button
               onClick={onBackToTables}
-              title="Chọn bàn trên sơ đồ"
+              title={t('admin.selectTableOnMap') || 'Chọn bàn trên sơ đồ'}
               style={{
                 display: 'flex',
                 alignItems: 'center',
@@ -642,7 +642,7 @@ export function OrderPanel({
                                   }
                                 }
                               }}
-                              title="Xóa kênh bán"
+                              title={t('admin.removeSalesChannel') || 'Xóa kênh bán'}
                               style={{
                                 background: 'none',
                                 border: 'none',
@@ -1189,10 +1189,11 @@ export function OrderPanel({
           onClick={() => {
             const settings = getRestaurantSettings();
             if (settings.allowPayBeforeKitchen === false && hasNewItems) {
+              const msg = t('admin.mustSendKitchenAlert') || 'Cấu hình quản lý: Cần bấm "Báo Bếp" trước khi thanh toán!';
               if (onShowToast) {
-                onShowToast('Cấu hình quản lý: Cần bấm "Báo Bếp" trước khi thanh toán!');
+                onShowToast(msg);
               } else {
-                alert('Cấu hình quản lý: Cần bấm "Báo Bếp" trước khi thanh toán!');
+                alert(msg);
               }
               return;
             }

@@ -18,7 +18,9 @@ export function StaffView({
   onRenewUser,
   onOpenImportUser
 }) {
-  const { t } = useLanguage();
+  const { lang, t } = useLanguage();
+  const localeMap = { vi: 'vi-VN', en: 'en-US', ko: 'ko-KR', ru: 'ru-RU' };
+  const currentLocale = localeMap[lang] || 'vi-VN';
 
   const THEME = {
     forest: '#1B5E20',
@@ -166,18 +168,19 @@ export function StaffView({
     setShowMoreMenu(false);
     const dataToExport = filteredUsers.map((u, idx) => ({
       'STT': idx + 1,
-      'Họ và tên': u.name || '',
-      'Tài khoản đăng nhập': u.username || '',
-      'Vai trò': u.role === 'admin' ? 'Quản trị viên' : 'Thu ngân',
-      'Ca làm việc': getShiftLabel(u.shift),
-      'Số điện thoại': u.phone || '',
-      'Email': u.email || '',
-      'Trạng thái': (u.is_active !== undefined ? Boolean(u.is_active) : true) ? 'Đang làm việc' : 'Đã khóa'
+      [t('admin.fullName') || 'Họ và tên']: u.name || '',
+      [t('admin.loginName') || 'Tài khoản đăng nhập']: u.username || '',
+      [t('admin.role') || 'Vai trò']: u.role === 'admin' ? (t('admin.roleAdmin') || 'Quản trị viên') : (t('admin.roleCashier') || 'Thu ngân'),
+      [t('admin.shift') || 'Ca làm việc']: getShiftLabel(u.shift),
+      [t('admin.phone') || 'Số điện thoại']: u.phone || '',
+      [t('admin.email') || 'Email']: u.email || '',
+      [t('admin.accountExpiry') || 'Thời hạn']: (u.id === 1 || u.username === 'admin' || u.is_primary_admin) ? (t('admin.expiryPermanent') || 'Vĩnh viễn') : (u.expires_at ? new Date(u.expires_at).toLocaleDateString(currentLocale) : (t('admin.oneYear') || '1 năm')),
+      [t('status') || 'Trạng thái']: (u.is_active !== undefined ? Boolean(u.is_active) : true) ? (t('admin.working') || 'Đang làm việc') : (t('admin.locked') || 'Đã khóa')
     }));
     const ws = XLSX.utils.json_to_sheet(dataToExport);
     const wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, ws, 'Nhan_Vien');
-    XLSX.writeFile(wb, `Danh_Sach_Nhan_Vien_${new Date().toISOString().slice(0, 10)}.xlsx`);
+    XLSX.utils.book_append_sheet(wb, ws, 'Staff');
+    XLSX.writeFile(wb, `Staff_List_${new Date().toISOString().slice(0, 10)}.xlsx`);
   };
 
   return (
@@ -369,12 +372,12 @@ export function StaffView({
             <div style={{ marginTop: '8px', display: 'flex', flexDirection: 'column', gap: '6px' }}>
               <DatePicker
                 value={createdFrom}
-                placeholder="Từ ngày"
+                placeholder={t('admin.fromDate') || 'Từ ngày'}
                 onChange={e => { setCreatedFrom(e.target.value); setCurrentPage(1); }}
               />
               <DatePicker
                 value={createdTo}
-                placeholder="Đến ngày"
+                placeholder={t('admin.toDate') || 'Đến ngày'}
                 onChange={e => { setCreatedTo(e.target.value); setCurrentPage(1); }}
               />
             </div>
@@ -609,7 +612,7 @@ export function StaffView({
                   <th style={{ padding: '12px 14px' }}>{t('admin.shift') || 'Ca làm việc'}</th>
                   <th style={{ padding: '12px 14px' }}>{t('admin.phone') || 'Số điện thoại'}</th>
                   <th style={{ padding: '12px 14px' }}>{t('admin.email') || 'Email'}</th>
-                  <th style={{ padding: '12px 14px', textAlign: 'center' }}>Thời hạn</th>
+                  <th style={{ padding: '12px 14px', textAlign: 'center' }}>{t('admin.accountExpiry') || 'Thời hạn'}</th>
                   <th style={{ padding: '12px 14px', textAlign: 'center' }}>{t('status') || 'Trạng thái'}</th>
                   <th style={{ padding: '12px 14px', textAlign: 'center' }}>{t('actions') || 'Thao tác'}</th>
                 </tr>
@@ -696,7 +699,7 @@ export function StaffView({
                             </div>
                             {isSelf && (
                               <span style={{ fontSize: '10.5px', color: THEME.forest, fontWeight: 700 }}>
-                                (Bạn đang đăng nhập)
+                                {t('admin.youAreLoggedIn') || '(Bạn đang đăng nhập)'}
                               </span>
                             )}
                           </div>
@@ -760,19 +763,19 @@ export function StaffView({
                                 backgroundColor: '#eff6ff',
                                 color: '#1d4ed8'
                               }}>
-                                Vĩnh viễn
+                                {t('admin.expiryPermanent') || 'Vĩnh viễn'}
                               </span>
                             );
                           }
                           if (!u.expires_at) {
-                            return <span style={{ fontSize: '12px', color: THEME.slateMuted }}>1 năm</span>;
+                            return <span style={{ fontSize: '12px', color: THEME.slateMuted }}>{t('admin.oneYear') || '1 năm'}</span>;
                           }
                           const expDate = new Date(u.expires_at);
                           const isExp = Boolean(u.is_expired) || expDate < new Date();
                           const daysLeft = u.days_remaining !== undefined && u.days_remaining !== null
                             ? u.days_remaining
                             : Math.ceil((expDate - new Date()) / (1000 * 60 * 60 * 24));
-                          const dateStr = expDate.toLocaleDateString('vi-VN');
+                          const dateStr = expDate.toLocaleDateString(currentLocale);
                           if (isExp) {
                             return (
                               <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '2px' }}>
@@ -784,7 +787,7 @@ export function StaffView({
                                   backgroundColor: '#fef2f2',
                                   color: '#dc2626'
                                 }}>
-                                  Hết hạn ({dateStr})
+                                  {t('admin.expiredLabel') || 'Hết hạn'} ({dateStr})
                                 </span>
                               </div>
                             );
@@ -800,7 +803,7 @@ export function StaffView({
                                 backgroundColor: isSoon ? '#fff7ed' : '#f0fdf4',
                                 color: isSoon ? '#ea580c' : '#15803d'
                               }}>
-                                {dateStr} ({daysLeft} ngày)
+                                {dateStr} ({daysLeft} {t('admin.daysUnit') || 'ngày'})
                               </span>
                             </div>
                           );
@@ -830,7 +833,7 @@ export function StaffView({
                           {!isMainAdmin && !u.is_primary_admin && onRenewUser && (
                             <button
                               onClick={() => onRenewUser(u)}
-                              title="Gia hạn thêm 1 năm"
+                              title={t('admin.renewOneYearTooltip') || 'Gia hạn thêm thời gian sử dụng'}
                               style={{
                                 padding: '5px 8px',
                                 borderRadius: '6px',
@@ -849,7 +852,7 @@ export function StaffView({
                               onMouseLeave={e => e.currentTarget.style.backgroundColor = '#fef3c7'}
                             >
                               <RefreshCw size={12} />
-                              <span>+1 năm</span>
+                              <span>{t('admin.renewOneYearBtn') || '+1 năm'}</span>
                             </button>
                           )}
                           <button

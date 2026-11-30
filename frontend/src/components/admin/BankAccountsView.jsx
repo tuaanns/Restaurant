@@ -249,7 +249,7 @@ export function BankAccountsView() {
   const handleSetDefault = async (acc) => {
     const res = await setDefaultAccount(acc.id);
     if (!res.success && res.message) {
-      alert('Không thể đặt làm mặc định: ' + res.message);
+      alert((t('admin.bankExtra.defaultSetError') || 'Không thể đặt làm mặc định: ') + res.message);
     }
   };
 
@@ -266,7 +266,7 @@ export function BankAccountsView() {
     try {
       const res = await deleteAccount(accountToDelete.id);
       if (!res.success && res.message) {
-        alert('Không thể xóa tài khoản: ' + res.message);
+        alert((t('admin.bankExtra.deleteError') || 'Không thể xóa tài khoản: ') + res.message);
       }
     } finally {
       setDeleting(false);
@@ -376,7 +376,7 @@ export function BankAccountsView() {
         {loading ? (
           <div style={{ textAlign: 'center', padding: '60px 0', color: '#64748b' }}>
             <RefreshCw size={32} className="animate-spin" style={{ margin: '0 auto 12px auto', color: '#1B5E20' }} />
-            <div>Đang tải danh sách tài khoản ngân hàng...</div>
+            <div>{t('admin.bankExtra.loadingList') || 'Đang tải danh sách tài khoản ngân hàng...'}</div>
           </div>
         ) : bankAccounts.length === 0 ? (
           <div style={{
@@ -515,7 +515,7 @@ export function BankAccountsView() {
                         <button
                           type="button"
                           onClick={() => handleCopy(acc.account_number, acc.id)}
-                          title="Sao chép số tài khoản"
+                          title={t('admin.bankExtra.copyAcc') || 'Sao chép số tài khoản'}
                           style={{
                             background: 'none',
                             border: 'none',
@@ -535,12 +535,12 @@ export function BankAccountsView() {
                           {copiedId === acc.id ? (
                             <>
                               <Check size={13} color="#059669" />
-                              <span>Đã chép</span>
+                              <span>{t('admin.bankExtra.copied') || 'Đã chép'}</span>
                             </>
                           ) : (
                             <>
                               <Copy size={13} />
-                              <span>Chép</span>
+                              <span>{t('admin.bankExtra.copy') || 'Chép'}</span>
                             </>
                           )}
                         </button>
@@ -601,7 +601,7 @@ export function BankAccountsView() {
                         <button
                           type="button"
                           onClick={() => handleSetDefault(acc)}
-                          title="Đặt làm tài khoản nhận tiền mặc định"
+                          title={t('admin.bankExtra.setDefaultTooltip') || 'Đặt làm tài khoản nhận tiền mặc định'}
                           style={{
                             display: 'flex',
                             alignItems: 'center',
@@ -617,7 +617,7 @@ export function BankAccountsView() {
                           }}
                         >
                           <Star size={13} />
-                          <span>Mặc định</span>
+                          <span>{t('admin.bankExtra.defaultLabel') || 'Mặc định'}</span>
                         </button>
                       )}
 
@@ -625,7 +625,7 @@ export function BankAccountsView() {
                       <button
                         type="button"
                         onClick={() => handleOpenEdit(acc)}
-                        title="Chỉnh sửa tài khoản"
+                        title={t('admin.bankExtra.editAccount') || 'Chỉnh sửa tài khoản'}
                         style={{
                           background: '#ffffff',
                           border: '1px solid #cbd5e1',
@@ -642,7 +642,7 @@ export function BankAccountsView() {
                       <button
                         type="button"
                         onClick={() => handleDelete(acc)}
-                        title="Xóa tài khoản"
+                        title={t('admin.bankExtra.deleteAccount') || 'Xóa tài khoản'}
                         style={{
                           background: '#ffffff',
                           border: '1px solid #fecaca',
@@ -805,7 +805,7 @@ export function BankAccountsView() {
 
               <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                  <span style={{ fontSize: '12.5px', fontWeight: 600, color: '#065f46' }}>Số bàn:</span>
+                  <span style={{ fontSize: '12.5px', fontWeight: 600, color: '#065f46' }}>{t('admin.bankExtra.tableCountLabel') || 'Số bàn:'}</span>
                   <input
                     type="text"
                     value={testTableNum}
@@ -823,7 +823,7 @@ export function BankAccountsView() {
                 </div>
 
                 <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                  <span style={{ fontSize: '12.5px', fontWeight: 600, color: '#065f46' }}>Số tiền (VNĐ):</span>
+                  <span style={{ fontSize: '12.5px', fontWeight: 600, color: '#065f46' }}>{t('admin.bankExtra.amountVndLabel') || 'Số tiền (VNĐ):'}</span>
                   <input
                     type="number"
                     value={testAmount}

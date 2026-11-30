@@ -165,7 +165,7 @@ class AuthController extends Controller
     }
 
     /**
-     * Tạo tài khoản nhân viên mới (Admin) - Mặc định có thời hạn 1 năm
+     * Tạo tài khoản nhân viên mới (Admin) - Tùy chọn số năm sử dụng (mặc định 1 năm)
      */
     public function createUser(Request $request)
     {
@@ -177,7 +177,10 @@ class AuthController extends Controller
             'role' => 'required|in:admin,cashier',
             'shift' => 'nullable|string',
             'phone' => 'nullable|string',
+            'duration_years' => 'nullable|integer|min:1|max:20',
         ]);
+
+        $years = max(1, min(20, (int) $request->input('duration_years', 1)));
 
         $user = User::create([
             'name' => $request->name,
@@ -188,14 +191,14 @@ class AuthController extends Controller
             'shift' => $request->input('shift', 'Ca sáng (07:00 - 15:00)'),
             'phone' => $request->input('phone', ''),
             'is_active' => true,
-            'expires_at' => Carbon::now()->addYear(),
+            'expires_at' => Carbon::now()->addYears($years),
         ]);
 
         PosEventService::emit('user_updated', ['user_id' => $user->id, 'action' => 'created']);
 
         return response()->json([
             'success' => true,
-            'message' => 'Đã tạo tài khoản thành công (thời hạn 1 năm)!',
+            'message' => "Đã tạo tài khoản thành công (thời hạn {$years} năm)!",
             'user' => $this->formatUserPayload($user)
         ]);
     }
@@ -319,6 +322,7 @@ class AuthController extends Controller
             'shift' => 'nullable|string',
             'phone' => 'nullable|string',
             'is_active' => 'nullable|boolean',
+            'duration_years' => 'nullable|integer|min:1|max:20',
         ]);
 
         $userData = [
@@ -334,6 +338,12 @@ class AuthController extends Controller
         // Nếu có nhập mật khẩu mới thì cập nhật, ngược lại giữ nguyên mật khẩu cũ
         if ($request->filled('password')) {
             $userData['password'] = Hash::make($request->password);
+        }
+
+        // Cho phép đặt lại thời hạn (tính từ hôm nay) khi chỉnh sửa nhân viên (trừ Admin gốc)
+        if ($request->filled('duration_years') && !$user->isPrimaryAdmin()) {
+            $years = max(1, min(20, (int) $request->input('duration_years')));
+            $userData['expires_at'] = Carbon::now()->addYears($years);
         }
 
         $user->update($userData);
@@ -369,7 +379,7 @@ class AuthController extends Controller
         }
 
         $years = (int) $request->input('years', 1);
-        $years = max(1, min(5, $years));
+        $years = max(1, min(20, $years));
 
         $baseDate = ($user->expires_at && $user->expires_at->isFuture())
             ? $user->expires_at->copy()

@@ -759,8 +759,13 @@ export function AdminDashboard({ onBackToPos, currentUser, initialTab = 'overvie
       const r = await api.getAdminStats();
       if (r?.stats) {
         setStats(r.stats);
-        setIsDbOffline(false);
         setLastSyncTime(new Date());
+        setIsDbOffline((prevOffline) => {
+          if (prevOffline) {
+            loadAdminData();
+          }
+          return false;
+        });
       }
     } catch (e) {
       if (!e?.response || e.response.status >= 500) {

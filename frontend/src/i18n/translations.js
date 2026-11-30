@@ -529,8 +529,9 @@ export const translations = {
       tableList: 'Danh sách phòng/bàn',
       areas: 'Khu vực',
       mysqlOfflineTitle: 'Dịch vụ MySQL đang tạm ngắt kết nối (XAMPP)',
-      mysqlOfflineDesc: 'Hệ thống đang hiển thị dữ liệu an toàn. Vui lòng mở XAMPP Control Panel và nhấn "Start" tại mục MySQL để đồng bộ dữ liệu.',
+      mysqlOfflineDesc: 'Hệ thống đang hiển thị dữ liệu an toàn. Vui lòng chạy "CHAY_NGAY.bat" hoặc mở XAMPP nhấn "Start" MySQL để đồng bộ dữ liệu.',
       retrySync: 'Thử kết nối lại',
+      syncingData: 'Đang chờ đồng bộ dữ liệu từ máy chủ...',
 
       // Báo cáo (Reports)
       reports: {
@@ -2002,8 +2003,9 @@ export const translations = {
       tableList: 'Room/Table List',
       areas: 'Areas',
       mysqlOfflineTitle: 'MySQL Database service is temporarily stopped (XAMPP)',
-      mysqlOfflineDesc: 'The system is safely displaying cached data. Please open XAMPP Control Panel and click "Start" on MySQL to sync database.',
+      mysqlOfflineDesc: 'The system is safely displaying cached data. Please run "CHAY_NGAY.bat" or click "Start" on MySQL in XAMPP Control Panel to sync database.',
       retrySync: 'Retry connection',
+      syncingData: 'Waiting to sync data from server...',
 
       // Reports
       reports: {
@@ -3466,8 +3468,9 @@ export const translations = {
       tableList: '룸/테이블 목록',
       areas: '구역',
       mysqlOfflineTitle: 'MySQL 데이터베이스 서비스가 일시 중지되었습니다 (XAMPP)',
-      mysqlOfflineDesc: '시스템이 안전하게 캐시된 데이터를 표시하고 있습니다. XAMPP Control Panel을 열고 MySQL의 "Start"를 클릭하여 동기화하세요.',
+      mysqlOfflineDesc: '시스템이 안전하게 캐시된 데이터를 표시하고 있습니다. "CHAY_NGAY.bat"를 실행하거나 XAMPP에서 MySQL "Start"를 클릭하여 동기화하세요.',
       retrySync: '다시 연결',
+      syncingData: '서버와 데이터 동기화 대기 중...',
 
       // 보고서 (Reports)
       reports: {
@@ -4930,8 +4933,9 @@ export const translations = {
       tableList: 'Список столов/комнат',
       areas: 'Зоны',
       mysqlOfflineTitle: 'Служба базы данных MySQL временно остановлена (XAMPP)',
-      mysqlOfflineDesc: 'Система безопасно отображает кэшированные данные. Откройте XAMPP Control Panel и нажмите «Start» для MySQL.',
+      mysqlOfflineDesc: 'Система безопасно отображает кэшированные данные. Запустите «CHAY_NGAY.bat» или нажмите «Start» для MySQL в XAMPP.',
       retrySync: 'Повторить попытку',
+      syncingData: 'Ожидание синхронизации данных с сервером...',
 
       // Отчеты (Reports)
       reports: {

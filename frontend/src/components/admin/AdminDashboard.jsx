@@ -660,32 +660,55 @@ export function AdminDashboard({ onBackToPos, currentUser, initialTab = 'overvie
 
   const formatMoney = (val) => Number(val || 0).toLocaleString('vi-VN') + ' đ';
 
+  const retryTimerRef = useRef(null);
+  const isPollingRef = useRef(false);
+  const statsRef = useRef(null);
+  useEffect(() => { statsRef.current = stats; }, [stats]);
+
   // ── Load data ──
-  // isInitialLoad: true = lần đầu mount, không hiện banner ngay nếu lỗi (service có thể đang khởi động)
+  // isInitialLoad: true = lần đầu mount, tự retry 1 lần sau 1.2s trước khi hiện banner offline
   const loadAdminData = async (isInitialLoad = false) => {
     setLoading(true);
+    if (retryTimerRef.current) {
+      clearTimeout(retryTimerRef.current);
+      retryTimerRef.current = null;
+    }
+
+    const isConnErr = (err) => !err?.response || err.response.status >= 500;
     let offlineDetected = false;
 
-    try {
-      const r = await api.getAdminStats();
-      if (r?.stats) setStats(r.stats);
-    } catch (e) {
+    const results = await Promise.allSettled([
+      api.getAdminStats(),
+      api.getUsers(),
+      api.getMenu(),
+      api.getCategories(),
+      api.getAdminCustomers(),
+      api.getAdminPromotions(),
+      api.getAdminAreas(),
+      api.getAdminTables(),
+    ]);
+
+    const [statsRes, usersRes, menuRes, catsRes, custsRes, promosRes, areasRes, tablesRes] = results;
+
+    if (statsRes.status === 'fulfilled' && statsRes.value?.stats) {
+      setStats(statsRes.value.stats);
+    } else if (statsRes.status === 'rejected' && isConnErr(statsRes.reason)) {
       offlineDetected = true;
     }
 
-    try {
-      const r = await api.getUsers();
+    if (usersRes.status === 'fulfilled') {
+      const r = usersRes.value;
       if (r?.users && Array.isArray(r.users) && r.users.length > 0) {
         const cleanUsers = r.users.filter(u => u && u.name && u.name.trim().toLowerCase() !== 'test' && u.username !== 'test');
         setUsers(cleanUsers);
         try { localStorage.setItem('aura_pos_admin_users', JSON.stringify(cleanUsers)); } catch (e) {}
       }
-    } catch (e) {
+    } else if (usersRes.status === 'rejected' && isConnErr(usersRes.reason)) {
       offlineDetected = true;
     }
 
-    try {
-      const r = await api.getMenu();
+    if (menuRes.status === 'fulfilled') {
+      const r = menuRes.value;
       if (r && Array.isArray(r.products) && r.products.length > 0) {
         const cleanProducts = r.products.filter(p => p && p.name && p.name.trim().toLowerCase() !== 'test');
         const cleanR = { ...r, products: cleanProducts };
@@ -696,61 +719,64 @@ export function AdminDashboard({ onBackToPos, currentUser, initialTab = 'overvie
         setCategories(r.categories);
         try { localStorage.setItem('aura_pos_admin_categories', JSON.stringify(r.categories)); } catch (e) {}
       }
-    } catch (e) {
+    } else if (menuRes.status === 'rejected' && isConnErr(menuRes.reason)) {
       offlineDetected = true;
     }
 
-    try {
-      const r = await api.getCategories();
+    if (catsRes.status === 'fulfilled') {
+      const r = catsRes.value;
       if (r?.categories && Array.isArray(r.categories) && r.categories.length > 0) {
         setCategories(r.categories);
         try { localStorage.setItem('aura_pos_admin_categories', JSON.stringify(r.categories)); } catch (e) {}
       }
-    } catch (e) {
+    } else if (catsRes.status === 'rejected' && isConnErr(catsRes.reason)) {
       offlineDetected = true;
     }
 
-    try {
-      const r = await api.getAdminCustomers();
+    if (custsRes.status === 'fulfilled') {
+      const r = custsRes.value;
       if (r?.customers && Array.isArray(r.customers) && r.customers.length > 0) {
         setCustomers(r.customers);
       }
-    } catch (e) {
+    } else if (custsRes.status === 'rejected' && isConnErr(custsRes.reason)) {
       offlineDetected = true;
     }
 
-    try {
-      const r = await api.getAdminPromotions();
+    if (promosRes.status === 'fulfilled') {
+      const r = promosRes.value;
       if (r?.promotions && Array.isArray(r.promotions) && r.promotions.length > 0) {
         setPromotions(r.promotions);
       }
-    } catch (e) {
+    } else if (promosRes.status === 'rejected' && isConnErr(promosRes.reason)) {
       offlineDetected = true;
     }
 
-    try {
-      const r = await api.getAdminAreas();
+    if (areasRes.status === 'fulfilled') {
+      const r = areasRes.value;
       if (r?.areas && Array.isArray(r.areas) && r.areas.length > 0) {
         setAreas(r.areas);
         try { localStorage.setItem('aura_pos_admin_areas', JSON.stringify(r.areas)); } catch (e) {}
       }
-    } catch (e) {
+    } else if (areasRes.status === 'rejected' && isConnErr(areasRes.reason)) {
       offlineDetected = true;
     }
 
-    try {
-      const r = await api.getAdminTables();
+    if (tablesRes.status === 'fulfilled') {
+      const r = tablesRes.value;
       if (r?.tables && Array.isArray(r.tables) && r.tables.length > 0) {
         setTables(r.tables);
         try { localStorage.setItem('aura_pos_admin_tables', JSON.stringify(r.tables)); } catch (e) {}
       }
-    } catch (e) {
+    } else if (tablesRes.status === 'rejected' && isConnErr(tablesRes.reason)) {
       offlineDetected = true;
     }
 
-    // Lần đầu mount: nếu lỗi, KHÔNG hiện banner ngay — chờ polling 3s tự recover
-    // Chỉ hiện banner nếu: không phải lần đầu, hoặc lần đầu mà không lỗi (online)
-    if (!isInitialLoad || !offlineDetected) {
+    if (isInitialLoad && offlineDetected) {
+      // Lần đầu mount bị lỗi (service có thể đang khởi động): chờ 1.2s retry 1 lần; nếu vẫn lỗi thì hiện banner
+      retryTimerRef.current = setTimeout(() => {
+        loadAdminData(false);
+      }, 1200);
+    } else {
       setIsDbOffline(offlineDetected);
     }
     setLoading(false);
@@ -760,14 +786,17 @@ export function AdminDashboard({ onBackToPos, currentUser, initialTab = 'overvie
 
   // ── Real-time live polling & sync for Overview Dashboard ──
   const refreshLiveStats = async () => {
+    if (isPollingRef.current) return;
+    isPollingRef.current = true;
     try {
       const r = await api.getAdminStats();
       if (r?.stats) {
+        const hadNoStats = statsRef.current === null;
         setStats(r.stats);
         setLastSyncTime(new Date());
         setIsDbOffline((prevOffline) => {
-          if (prevOffline) {
-            loadAdminData();
+          if (prevOffline || hadNoStats) {
+            loadAdminData(false);
           }
           return false;
         });
@@ -776,6 +805,8 @@ export function AdminDashboard({ onBackToPos, currentUser, initialTab = 'overvie
       if (!e?.response || e.response.status >= 500) {
         setIsDbOffline(true);
       }
+    } finally {
+      isPollingRef.current = false;
     }
 
     try {
@@ -787,9 +818,9 @@ export function AdminDashboard({ onBackToPos, currentUser, initialTab = 'overvie
   };
 
   useEffect(() => {
-    // Tự động polling định kỳ mỗi 3 giây khi đang ở màn hình Tổng quan
+    // Tự động polling định kỳ mỗi 3 giây khi đang ở Tổng quan, hoặc khi đang mất kết nối / chưa tải được stats
     const timer = setInterval(() => {
-      if (activeTab === 'overview' && document.visibilityState === 'visible') {
+      if (document.visibilityState === 'visible' && (activeTab === 'overview' || statsRef.current === null || isDbOffline)) {
         refreshLiveStats();
       }
     }, 3000);
@@ -808,9 +839,14 @@ export function AdminDashboard({ onBackToPos, currentUser, initialTab = 'overvie
       window.removeEventListener('storage', handleSync);
       window.removeEventListener('focus', handleSync);
     };
-  }, [activeTab]);
+  }, [activeTab, isDbOffline]);
 
-  useEffect(() => { loadAdminData(true); }, []); // isInitialLoad=true: không hiện banner ngay khi mount
+  useEffect(() => {
+    loadAdminData(true);
+    return () => {
+      if (retryTimerRef.current) clearTimeout(retryTimerRef.current);
+    };
+  }, []);
 
   // ── Product helpers ──
   const openEditProduct = (p) => {
@@ -1963,6 +1999,8 @@ export function AdminDashboard({ onBackToPos, currentUser, initialTab = 'overvie
         {activeTab === 'overview' && (
           <OverviewDashboard
             stats={stats}
+            loadingStats={loading && stats === null}
+            isDbOffline={isDbOffline}
             users={users}
             tables={tables}
             menuData={menuData}

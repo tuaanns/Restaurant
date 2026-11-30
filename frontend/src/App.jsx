@@ -432,16 +432,28 @@ export function App() {
       const msg = e?.detail?.message || 'Tài khoản của bạn đã hết hạn sử dụng hoặc bị khóa!';
       sessionStorage.removeItem('pos_token');
       sessionStorage.removeItem('pos_user');
+      sessionStorage.removeItem('pos_offline_mode');
       localStorage.removeItem('pos_token');
       localStorage.removeItem('pos_user');
       setCurrentUser(null);
       showToast(msg, 'error');
     };
+    const handleSessionExpired = () => {
+      sessionStorage.removeItem('pos_token');
+      sessionStorage.removeItem('pos_user');
+      sessionStorage.removeItem('pos_offline_mode');
+      localStorage.removeItem('pos_token');
+      localStorage.removeItem('pos_user');
+      setCurrentUser(null);
+      showToast('Phiên đăng nhập đã hết hạn hoặc đang ở chế độ ngoại tuyến. Vui lòng đăng nhập lại để đồng bộ dữ liệu!', 'error');
+    };
     window.addEventListener('aura_account_blocked', handleAccountBlocked);
+    window.addEventListener('aura_session_expired', handleSessionExpired);
 
     return () => {
       isSubscribed = false;
       window.removeEventListener('aura_account_blocked', handleAccountBlocked);
+      window.removeEventListener('aura_session_expired', handleSessionExpired);
       if (eventSource) {
         eventSource.close();
       }
@@ -451,11 +463,26 @@ export function App() {
     };
   }, [currentUser?.id]);
 
+  // Nếu đang chạy bằng offline-token-* từ phiên trước, tự kiểm tra khi server sẵn sàng để yêu cầu đăng nhập đồng bộ
+  useEffect(() => {
+    const token = sessionStorage.getItem('pos_token') || localStorage.getItem('pos_token') || '';
+    if (!currentUser || (!currentUser.isOffline && !token.startsWith('offline-token-'))) return;
+
+    const timer = setInterval(() => {
+      api.checkHealth().then((res) => {
+        if (res?.ok) {
+          window.dispatchEvent(new CustomEvent('aura_session_expired'));
+        }
+      }).catch(() => {});
+    }, 4000);
+    return () => clearInterval(timer);
+  }, [currentUser]);
+
   // Auth Handlers
   const handleLoginSuccess = (user, rememberMe = false) => {
     try {
       sessionStorage.setItem('pos_user', JSON.stringify(user));
-      if (rememberMe || localStorage.getItem('pos_token')) {
+      if (!user?.isOffline && (rememberMe || localStorage.getItem('pos_token'))) {
         localStorage.setItem('pos_user', JSON.stringify(user));
       } else {
         localStorage.removeItem('pos_user');

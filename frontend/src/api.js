@@ -17,7 +17,8 @@ axios.interceptors.request.use((config) => {
   return config;
 });
 
-// Tự động xử lý khi tài khoản bị khóa hoặc hết hạn sử dụng (1 năm)
+// Tự động xử lý khi tài khoản bị khóa, hết hạn hoặc phiên đăng nhập không hợp lệ (401)
+let sessionExpiredDispatched = false;
 axios.interceptors.response.use(
   (response) => response,
   (error) => {
@@ -26,12 +27,22 @@ axios.interceptors.response.use(
     const url = error?.config?.url || '';
     if (status === 403 && (code === 'ACCOUNT_EXPIRED' || code === 'ACCOUNT_LOCKED') && !url.includes('/auth/login')) {
       window.dispatchEvent(new CustomEvent('aura_account_blocked', { detail: error.response.data }));
+    } else if (status === 401 && !url.includes('/auth/login') && !url.includes('/auth/logout')) {
+      if (!sessionExpiredDispatched) {
+        sessionExpiredDispatched = true;
+        setTimeout(() => { sessionExpiredDispatched = false; }, 2000);
+        window.dispatchEvent(new CustomEvent('aura_session_expired', { detail: error.response?.data || {} }));
+      }
     }
     return Promise.reject(error);
   }
 );
 
 export const api = {
+  checkHealth: async () => {
+    const res = await axios.get(`${API_ROOT}/health`, { timeout: 3000 });
+    return res.data;
+  },
   // === XÁC THỰC & TÀI KHOẢN (AUTH) ===
   login: async (username, password, rememberMe = false) => {
     const trimmedUsername = (username || '').trim();

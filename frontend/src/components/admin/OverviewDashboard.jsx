@@ -145,6 +145,8 @@ function ShadcnCustomTooltip({ active, payload, label, unit = 'đ', isCurrency =
 
 export function OverviewDashboard({
   stats,
+  loadingStats = false,
+  isDbOffline = false,
   users = [],
   tables = [],
   menuData,
@@ -152,6 +154,7 @@ export function OverviewDashboard({
   formatDishName
 }) {
   const { t, formatDishName: ctxFormatDishName, formatDishUnit } = useLanguage();
+  const hasStats = stats !== null && stats !== undefined;
 
   // Chart controls: active metric (revenue vs orders), time range (today vs 7days vs 30days), chart style (bar vs area)
   const [activeMetric, setActiveMetric] = useState('revenue'); // 'revenue' | 'orders'
@@ -311,8 +314,8 @@ export function OverviewDashboard({
               <span style={{ fontSize: '11.5px', fontWeight: 700, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.4px' }}>
                 {t('admin.totalRevenue')}
               </span>
-              <div style={{ fontSize: '24px', fontWeight: 800, color: '#0f172a', letterSpacing: '-0.5px', marginTop: '6px' }}>
-                {formatMoney(totalRevenue)}
+              <div style={{ fontSize: '24px', fontWeight: 800, color: hasStats ? '#0f172a' : '#94a3b8', letterSpacing: '-0.5px', marginTop: '6px' }}>
+                {hasStats ? formatMoney(totalRevenue) : '--'}
               </div>
             </div>
             <div style={{
@@ -378,8 +381,8 @@ export function OverviewDashboard({
               <span style={{ fontSize: '11.5px', fontWeight: 700, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.4px' }}>
                 {t('admin.totalOrders')}
               </span>
-              <div style={{ fontSize: '24px', fontWeight: 800, color: '#0f172a', letterSpacing: '-0.5px', marginTop: '6px' }}>
-                {totalOrders} <span style={{ fontSize: '15px', fontWeight: 600, color: '#64748b' }}>{t('admin.ordersUnit')}</span>
+              <div style={{ fontSize: '24px', fontWeight: 800, color: hasStats ? '#0f172a' : '#94a3b8', letterSpacing: '-0.5px', marginTop: '6px' }}>
+                {hasStats ? totalOrders : '--'} <span style={{ fontSize: '15px', fontWeight: 600, color: '#64748b' }}>{t('admin.ordersUnit')}</span>
               </div>
             </div>
             <div style={{
@@ -624,8 +627,8 @@ export function OverviewDashboard({
             <div style={{ fontSize: '11.5px', color: activeMetric === 'revenue' ? '#1B5E20' : '#64748b', fontWeight: 700, textTransform: 'uppercase' }}>
               {t('admin.revenueMetric') || 'Doanh Thu'} ({timeRange === 'today' ? (t('admin.reports.today') || 'Hôm nay') : timeRange === '7days' ? (t('admin.reports.last7days') || '7 ngày qua') : (t('admin.last30days') || '30 ngày qua')})
             </div>
-            <div style={{ fontSize: '20px', fontWeight: 800, color: '#0f172a', marginTop: '4px' }}>
-              {formatMoney(currentChartData.reduce((acc, c) => acc + (c.revenue || 0), 0))}
+            <div style={{ fontSize: '20px', fontWeight: 800, color: hasStats ? '#0f172a' : '#94a3b8', marginTop: '4px' }}>
+              {hasStats ? formatMoney(currentChartData.reduce((acc, c) => acc + (c.revenue || 0), 0)) : '--'}
             </div>
           </div>
 
@@ -644,8 +647,8 @@ export function OverviewDashboard({
             <div style={{ fontSize: '11.5px', color: activeMetric === 'orders' ? '#059669' : '#64748b', fontWeight: 700, textTransform: 'uppercase' }}>
               {t('admin.ordersMetric') || 'Số Đơn Hàng'} ({timeRange === 'today' ? (t('admin.reports.today') || 'Hôm nay') : timeRange === '7days' ? (t('admin.reports.last7days') || '7 ngày qua') : (t('admin.last30days') || '30 ngày qua')})
             </div>
-            <div style={{ fontSize: '20px', fontWeight: 800, color: '#0f172a', marginTop: '4px' }}>
-              {currentChartData.reduce((acc, c) => acc + (c.orders || 0), 0)} <span style={{ fontSize: '13px', fontWeight: 600, color: '#64748b' }}>{t('admin.ordersUnit') || 'đơn'}</span>
+            <div style={{ fontSize: '20px', fontWeight: 800, color: hasStats ? '#0f172a' : '#94a3b8', marginTop: '4px' }}>
+              {hasStats ? currentChartData.reduce((acc, c) => acc + (c.orders || 0), 0) : '--'} <span style={{ fontSize: '13px', fontWeight: 600, color: '#64748b' }}>{t('admin.ordersUnit') || 'đơn'}</span>
             </div>
           </div>
 
@@ -694,8 +697,25 @@ export function OverviewDashboard({
           </div>
         </div>
 
-        {/* Notice when today is a new day with 0 orders */}
-        {timeRange === 'today' && totalRevenue === 0 && (
+        {/* Notice when loading / offline vs today is a new day with 0 orders */}
+        {!hasStats && !isDbOffline && (
+          <div style={{
+            margin: '0 0 16px 0',
+            padding: '10px 14px',
+            borderRadius: '10px',
+            backgroundColor: '#f8fafc',
+            border: '1px solid #e2e8f0',
+            display: 'flex',
+            alignItems: 'center',
+            gap: '8px',
+            fontSize: '12.5px',
+            color: '#475569'
+          }}>
+            <Info size={16} color="#64748b" style={{ flexShrink: 0 }} />
+            <span>{loadingStats ? (t('loading') || 'Đang tải dữ liệu từ cơ sở dữ liệu SQL...') : (t('admin.syncingData') || 'Đang chờ đồng bộ dữ liệu từ máy chủ...')}</span>
+          </div>
+        )}
+        {hasStats && timeRange === 'today' && totalRevenue === 0 && (
           <div style={{
             margin: '0 0 16px 0',
             padding: '10px 14px',

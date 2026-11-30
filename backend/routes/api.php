@@ -1,6 +1,7 @@
 <?php
 
 use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Facades\DB;
 use App\Http\Controllers\Api\PosController;
 use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\AdminController;
@@ -11,6 +12,25 @@ use App\Http\Controllers\Api\PaymentWebhookController;
 | API Routes - Hệ Thống Thu Ngân & Phân Quyền AURA RESTAURANT
 |--------------------------------------------------------------------------
 */
+
+// Health check kết nối Backend + MySQL (dùng cho launcher & đồng bộ trạng thái)
+Route::get('/health', function () {
+    try {
+        DB::connection()->getPdo();
+        DB::select('SELECT 1');
+        return response()->json([
+            'ok' => true,
+            'db' => 'connected',
+            'time' => now()->toIso8601String(),
+        ]);
+    } catch (\Throwable $e) {
+        return response()->json([
+            'ok' => false,
+            'db' => 'disconnected',
+            'error' => $e->getMessage(),
+        ], 503);
+    }
+});
 
 // Authentication Routes (Đăng nhập / Đăng xuất / Lấy thông tin user)
 Route::prefix('auth')->group(function () {

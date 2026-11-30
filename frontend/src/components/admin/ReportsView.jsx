@@ -102,6 +102,7 @@ export function ReportsView({
 
   // Dữ liệu báo cáo (Real Data từ API)
   const [loading, setLoading] = useState(true);
+  const [fetchError, setFetchError] = useState(false);
   const [orders, setOrders] = useState([]);
   const [goods, setGoods] = useState([]);
   const [summary, setSummary] = useState({
@@ -146,6 +147,7 @@ export function ReportsView({
   // Fetch dữ liệu báo cáo từ API
   const fetchReportData = async () => {
     setLoading(true);
+    setFetchError(false);
     try {
       let queryDate = selectedDate;
       if (dateFilterMode === 'preset') {
@@ -181,9 +183,12 @@ export function ReportsView({
         setGoods(fetchedGoods);
         setCancelledItems(res.cancelled_items || []);
         setSummary(fetchedSummary);
+      } else {
+        setFetchError(true);
       }
     } catch (err) {
       console.error('Lỗi khi tải dữ liệu báo cáo:', err);
+      setFetchError(true);
     } finally {
       setLoading(false);
     }
@@ -755,6 +760,37 @@ export function ReportsView({
           ))}
         </div>
       </div>
+
+      {/* Cảnh báo nếu tải báo cáo từ CSDL bị lỗi */}
+      {fetchError && !loading && (
+        <div style={{
+          padding: '10px 20px',
+          backgroundColor: '#fef2f2',
+          borderBottom: '1px solid #fecaca',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          fontSize: '12.5px',
+          color: '#991b1b'
+        }}>
+          <span>{t('admin.mysqlOfflineTitle')}</span>
+          <button
+            onClick={fetchReportData}
+            style={{
+              padding: '5px 12px',
+              backgroundColor: '#1B5E20',
+              color: '#ffffff',
+              border: 'none',
+              borderRadius: '6px',
+              fontSize: '12px',
+              fontWeight: 700,
+              cursor: 'pointer'
+            }}
+          >
+            {t('admin.retrySync')}
+          </button>
+        </div>
+      )}
 
       {/* ─── THÂN BÁO CÁO: GỒM CỘT LỌC BÊN TRÁI & KHUNG GIẤY BÊN PHẢI ─── */}
       <div style={{ display: 'flex', flex: 1, overflow: 'hidden' }}>

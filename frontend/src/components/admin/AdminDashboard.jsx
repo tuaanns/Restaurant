@@ -661,7 +661,8 @@ export function AdminDashboard({ onBackToPos, currentUser, initialTab = 'overvie
   const formatMoney = (val) => Number(val || 0).toLocaleString('vi-VN') + ' đ';
 
   // ── Load data ──
-  const loadAdminData = async () => {
+  // isInitialLoad: true = lần đầu mount, không hiện banner ngay nếu lỗi (service có thể đang khởi động)
+  const loadAdminData = async (isInitialLoad = false) => {
     setLoading(true);
     let offlineDetected = false;
 
@@ -747,7 +748,11 @@ export function AdminDashboard({ onBackToPos, currentUser, initialTab = 'overvie
       offlineDetected = true;
     }
 
-    setIsDbOffline(offlineDetected);
+    // Lần đầu mount: nếu lỗi, KHÔNG hiện banner ngay — chờ polling 3s tự recover
+    // Chỉ hiện banner nếu: không phải lần đầu, hoặc lần đầu mà không lỗi (online)
+    if (!isInitialLoad || !offlineDetected) {
+      setIsDbOffline(offlineDetected);
+    }
     setLoading(false);
   };
 
@@ -805,7 +810,7 @@ export function AdminDashboard({ onBackToPos, currentUser, initialTab = 'overvie
     };
   }, [activeTab]);
 
-  useEffect(() => { loadAdminData(); }, []);
+  useEffect(() => { loadAdminData(true); }, []); // isInitialLoad=true: không hiện banner ngay khi mount
 
   // ── Product helpers ──
   const openEditProduct = (p) => {

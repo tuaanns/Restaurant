@@ -48,8 +48,13 @@ powershell -NoProfile -Command "& { $action = New-ScheduledTaskAction -Execute '
 echo.
 echo --- Khoi dong & kiem tra ket noi ---
 call "d:\Sale\start_aura_pos.bat"
-timeout /t 3 /nobreak >nul
-powershell -NoProfile -Command "try { $r = Invoke-WebRequest -Uri 'http://127.0.0.1:8000/api/health' -UseBasicParsing -TimeoutSec 5; Write-Host '[OK] Ket noi Backend + MySQL thanh cong:' $r.Content } catch { Write-Host '[WARN] Chua kiem tra duoc /api/health, vui long chay CHAY_NGAY.bat' }"
+timeout /t 2 /nobreak >nul
+for /f %%a in ('curl.exe -s -m 4 -o nul -w "%%{http_code}" http://127.0.0.1:8000/api/health 2^>nul') do set "HEALTH_CODE=%%a"
+if "%HEALTH_CODE%"=="200" (
+    echo [OK] Ket noi Backend + MySQL thanh cong!
+) else (
+    echo [WARN] Dich vu dang khoi dong, vui long bam icon QUAN TRA hoac CHAY_NGAY.bat
+)
 
 echo.
 echo ========================================================

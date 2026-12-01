@@ -322,6 +322,32 @@ export const api = {
     return res.data;
   },
 
+  // Quản lý Lên Lịch Nhân Viên (Staff Schedules)
+  getAdminSchedules: async (params = {}) => {
+    const res = await axios.get(`${API_ROOT}/admin/schedules`, { params });
+    return res.data;
+  },
+
+  addAdminSchedule: async (data) => {
+    const res = await axios.post(`${API_ROOT}/admin/schedules`, data);
+    return res.data;
+  },
+
+  updateAdminSchedule: async (id, data) => {
+    const res = await axios.patch(`${API_ROOT}/admin/schedules/${id}`, data);
+    return res.data;
+  },
+
+  deleteAdminSchedule: async (id) => {
+    const res = await axios.delete(`${API_ROOT}/admin/schedules/${id}`);
+    return res.data;
+  },
+
+  copyPreviousWeekSchedules: async (targetWeekStart) => {
+    const res = await axios.post(`${API_ROOT}/admin/schedules/copy-week`, { target_week_start: targetWeekStart });
+    return res.data;
+  },
+
   // Quản lý Khuyến Mãi (Admin Promotions)
   getAdminPromotions: async () => {
     const res = await axios.get(`${API_ROOT}/admin/promotions`);

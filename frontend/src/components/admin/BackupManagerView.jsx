@@ -474,7 +474,7 @@ export function BackupManagerView() {
           title={t('admin.backups.deleteTitle') || 'Xác nhận xóa bản sao lưu'}
           message={(t('admin.backups.deleteMessage') || 'Bạn có chắc chắn muốn xóa bản sao lưu "{name}" ({size}) không? Thao tác này không thể hoàn tác.').replace('{name}', deleteTarget.filename).replace('{size}', deleteTarget.size_formatted)}
           onConfirm={confirmDelete}
-          onCancel={() => setDeleteTarget(null)}
+          onClose={() => setDeleteTarget(null)}
         />
       )}
     </div>

@@ -92,6 +92,13 @@ Route::prefix('admin')->middleware(['auth:sanctum', 'role:admin'])->group(functi
     Route::patch('/shifts/{id}', [AdminController::class, 'updateShift']);
     Route::delete('/shifts/{id}', [AdminController::class, 'deleteShift']);
 
+    // Quản lý Lên Lịch Làm Việc Nhân Viên (Staff Schedules)
+    Route::get('/schedules', [AdminController::class, 'getSchedules']);
+    Route::post('/schedules', [AdminController::class, 'addSchedule']);
+    Route::post('/schedules/copy-week', [AdminController::class, 'copyPreviousWeekSchedules']);
+    Route::patch('/schedules/{id}', [AdminController::class, 'updateSchedule']);
+    Route::delete('/schedules/{id}', [AdminController::class, 'deleteSchedule']);
+
     // Quản lý Khuyến Mãi (Promotions) - Danh sách, Thêm/Sửa/Xóa
     Route::get('/promotions', [AdminController::class, 'getPromotions']);
     Route::post('/promotions', [AdminController::class, 'addPromotion']);

@@ -23,6 +23,7 @@ import { OverviewDashboard } from './OverviewDashboard';
 import { MenuView } from './MenuView';
 import { StaffView } from './StaffView';
 import { ShiftsView, computeShiftDurationHours } from './ShiftsView';
+import { SchedulesView } from './SchedulesView';
 import { TablesView } from './TablesView';
 import { BackupManagerView } from './BackupManagerView';
 import { Card, CardHeader, CardContent } from '../ui/Card.jsx';
@@ -462,6 +463,7 @@ export function AdminDashboard({ onBackToPos, currentUser, initialTab = 'overvie
       children: [
         { key: 'users', label: t('admin.staffList') },
         { key: 'shifts', label: t('admin.staffShifts') || 'Quản lý ca làm việc' },
+        { key: 'schedules', label: t('admin.staffSchedules') || 'Lên lịch làm việc' },
       ]
     },
     {
@@ -2252,6 +2254,15 @@ export function AdminDashboard({ onBackToPos, currentUser, initialTab = 'overvie
             onOpenAddShift={openAddShift}
             onOpenEditShift={openEditShift}
             onDeleteShift={handleDeleteShift}
+          />
+        )}
+
+        {/* ─── TAB: SCHEDULES (Lên lịch nhân viên) ─── */}
+        {activeTab === 'schedules' && (
+          <SchedulesView
+            users={users}
+            shifts={shifts}
+            onShowToast={showAdminToast}
           />
         )}
 

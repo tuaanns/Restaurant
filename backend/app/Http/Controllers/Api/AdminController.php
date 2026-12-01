@@ -12,6 +12,7 @@ use App\Models\DiningTable;
 use App\Models\Area;
 use App\Models\User;
 use App\Models\Shift;
+use App\Models\StaffSchedule;
 use App\Models\Customer;
 use App\Models\Promotion;
 use App\Models\CashTransaction;
@@ -989,6 +990,249 @@ class AdminController extends Controller
         return response()->json([
             'success' => true,
             'message' => 'Đã xóa ca làm việc!'
+        ]);
+    }
+
+    /**
+     * Quản lý Lên Lịch Làm Việc Cho Nhân Viên (Staff Schedules)
+     */
+    public function getSchedules(Request $request)
+    {
+        $query = StaffSchedule::with(['user:id,name,username,role,shift,is_active', 'shift:id,name,code,start_time,end_time'])
+            ->orderBy('work_date')
+            ->orderBy('start_time')
+            ->orderBy('id');
+
+        if ($request->filled('start_date') && $request->filled('end_date')) {
+            $query->whereBetween('work_date', [$request->start_date, $request->end_date]);
+        } elseif ($request->filled('work_date')) {
+            $query->where('work_date', $request->work_date);
+        }
+
+        if ($request->filled('user_id') && $request->user_id !== 'all') {
+            $query->where('user_id', (int)$request->user_id);
+        }
+        if ($request->filled('shift_id') && $request->shift_id !== 'all') {
+            $query->where('shift_id', (int)$request->shift_id);
+        }
+        if ($request->filled('status') && $request->status !== 'all') {
+            $query->where('status', $request->status);
+        }
+
+        return response()->json([
+            'success' => true,
+            'schedules' => $query->get()
+        ]);
+    }
+
+    public function addSchedule(Request $request)
+    {
+        $request->validate([
+            'user_id' => 'nullable|integer|exists:users,id',
+            'user_ids' => 'nullable|array',
+            'user_ids.*' => 'integer|exists:users,id',
+            'shift_id' => 'nullable|integer|exists:shifts,id',
+            'work_date' => 'nullable|date',
+            'work_dates' => 'nullable|array',
+            'work_dates.*' => 'date',
+            'shift_name' => 'nullable|string|max:100',
+            'start_time' => 'nullable|string|max:10',
+            'end_time' => 'nullable|string|max:10',
+            'status' => 'nullable|in:scheduled,completed,absent',
+            'note' => 'nullable|string|max:255',
+        ]);
+
+        $userIds = $request->input('user_ids', []);
+        if (empty($userIds) && $request->filled('user_id')) {
+            $userIds = [(int)$request->user_id];
+        }
+        $userIds = array_values(array_unique(array_map('intval', $userIds)));
+        if (empty($userIds)) {
+            return response()->json(['success' => false, 'message' => 'Vui lòng chọn ít nhất một nhân viên!'], 422);
+        }
+
+        $dates = $request->input('work_dates', []);
+        if (empty($dates) && $request->filled('work_date')) {
+            $dates = [$request->work_date];
+        }
+        $dates = array_values(array_unique(array_filter($dates)));
+        if (empty($dates)) {
+            return response()->json(['success' => false, 'message' => 'Vui lòng chọn ít nhất một ngày làm việc!'], 422);
+        }
+
+        $shift = $request->filled('shift_id') ? Shift::find($request->shift_id) : null;
+        $shiftName = trim((string)($request->input('shift_name') ?: ($shift ? $shift->name : 'Ca làm việc')));
+        $startTime = trim((string)($request->input('start_time') ?: ($shift ? $shift->start_time : '07:00')));
+        $endTime = trim((string)($request->input('end_time') ?: ($shift ? $shift->end_time : '15:00')));
+        $status = $request->input('status', 'scheduled');
+        $note = $request->input('note', '');
+
+        $created = [];
+        $skipped = 0;
+
+        DB::beginTransaction();
+        try {
+            foreach ($userIds as $uid) {
+                foreach ($dates as $d) {
+                    $dupQuery = StaffSchedule::where('user_id', $uid)
+                        ->where('work_date', $d);
+                    if ($shift) {
+                        $dupQuery->where(function ($q) use ($shift, $shiftName, $startTime) {
+                            $q->where('shift_id', $shift->id)
+                              ->orWhere(function ($q2) use ($shiftName, $startTime) {
+                                  $q2->where('shift_name', $shiftName)->where('start_time', $startTime);
+                              });
+                        });
+                    } else {
+                        $dupQuery->where('shift_name', $shiftName)->where('start_time', $startTime);
+                    }
+
+                    if ($dupQuery->exists()) {
+                        $skipped++;
+                        continue;
+                    }
+
+                    $item = StaffSchedule::create([
+                        'user_id' => $uid,
+                        'shift_id' => $shift ? $shift->id : null,
+                        'work_date' => $d,
+                        'shift_name' => $shiftName,
+                        'start_time' => $startTime,
+                        'end_time' => $endTime,
+                        'status' => $status,
+                        'note' => $note,
+                    ]);
+                    $created[] = $item->load(['user:id,name,username,role,shift,is_active', 'shift:id,name,code,start_time,end_time']);
+                }
+            }
+            DB::commit();
+        } catch (\Exception $e) {
+            DB::rollBack();
+            return response()->json([
+                'success' => false,
+                'message' => 'Lỗi khi lên lịch nhân viên: ' . $e->getMessage()
+            ], 500);
+        }
+
+        return response()->json([
+            'success' => true,
+            'message' => count($created) > 0
+                ? 'Đã xếp ' . count($created) . ' lịch làm việc!'
+                : 'Lịch làm việc đã tồn tại.',
+            'created_count' => count($created),
+            'skipped_count' => $skipped,
+            'schedules' => $created,
+            'schedule' => $created[0] ?? null,
+        ]);
+    }
+
+    public function updateSchedule(Request $request, $id)
+    {
+        $schedule = StaffSchedule::findOrFail($id);
+        $request->validate([
+            'user_id' => 'required|integer|exists:users,id',
+            'shift_id' => 'nullable|integer|exists:shifts,id',
+            'work_date' => 'required|date',
+            'shift_name' => 'nullable|string|max:100',
+            'start_time' => 'nullable|string|max:10',
+            'end_time' => 'nullable|string|max:10',
+            'status' => 'nullable|in:scheduled,completed,absent',
+            'note' => 'nullable|string|max:255',
+        ]);
+
+        $shift = $request->filled('shift_id') ? Shift::find($request->shift_id) : null;
+        $shiftName = trim((string)($request->input('shift_name') ?: ($shift ? $shift->name : $schedule->shift_name)));
+        $startTime = trim((string)($request->input('start_time') ?: ($shift ? $shift->start_time : $schedule->start_time)));
+        $endTime = trim((string)($request->input('end_time') ?: ($shift ? $shift->end_time : $schedule->end_time)));
+
+        $schedule->update([
+            'user_id' => (int)$request->user_id,
+            'shift_id' => $shift ? $shift->id : $request->input('shift_id'),
+            'work_date' => $request->work_date,
+            'shift_name' => $shiftName,
+            'start_time' => $startTime,
+            'end_time' => $endTime,
+            'status' => $request->input('status', $schedule->status),
+            'note' => $request->input('note', ''),
+        ]);
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Đã cập nhật lịch làm việc!',
+            'schedule' => $schedule->fresh()->load(['user:id,name,username,role,shift,is_active', 'shift:id,name,code,start_time,end_time'])
+        ]);
+    }
+
+    public function deleteSchedule($id)
+    {
+        $schedule = StaffSchedule::findOrFail($id);
+        $schedule->delete();
+        return response()->json([
+            'success' => true,
+            'message' => 'Đã xóa lịch làm việc!'
+        ]);
+    }
+
+    public function copyPreviousWeekSchedules(Request $request)
+    {
+        $request->validate([
+            'target_week_start' => 'required|date', // YYYY-MM-DD (Monday of target week)
+        ]);
+
+        $targetStart = Carbon::parse($request->target_week_start)->startOfDay();
+        $prevStart = $targetStart->copy()->subDays(7);
+        $prevEnd = $targetStart->copy()->subDays(1);
+
+        $prevSchedules = StaffSchedule::whereBetween('work_date', [
+            $prevStart->toDateString(),
+            $prevEnd->toDateString(),
+        ])->get();
+
+        if ($prevSchedules->isEmpty()) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Tuần trước chưa có lịch làm việc nào để sao chép!'
+            ], 422);
+        }
+
+        $copied = [];
+        DB::beginTransaction();
+        try {
+            foreach ($prevSchedules as $ps) {
+                $newDate = Carbon::parse($ps->work_date)->addDays(7)->toDateString();
+                $exists = StaffSchedule::where('user_id', $ps->user_id)
+                    ->where('work_date', $newDate)
+                    ->where('shift_name', $ps->shift_name)
+                    ->where('start_time', $ps->start_time)
+                    ->exists();
+                if ($exists) continue;
+
+                $item = StaffSchedule::create([
+                    'user_id' => $ps->user_id,
+                    'shift_id' => $ps->shift_id,
+                    'work_date' => $newDate,
+                    'shift_name' => $ps->shift_name,
+                    'start_time' => $ps->start_time,
+                    'end_time' => $ps->end_time,
+                    'status' => 'scheduled',
+                    'note' => $ps->note,
+                ]);
+                $copied[] = $item->load(['user:id,name,username,role,shift,is_active', 'shift:id,name,code,start_time,end_time']);
+            }
+            DB::commit();
+        } catch (\Exception $e) {
+            DB::rollBack();
+            return response()->json([
+                'success' => false,
+                'message' => 'Lỗi khi sao chép lịch tuần trước: ' . $e->getMessage()
+            ], 500);
+        }
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Đã sao chép ' . count($copied) . ' ca làm từ tuần trước!',
+            'copied_count' => count($copied),
+            'schedules' => $copied,
         ]);
     }
 

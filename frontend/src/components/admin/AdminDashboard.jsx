@@ -22,6 +22,7 @@ import { CustomersView } from './CustomersView';
 import { OverviewDashboard } from './OverviewDashboard';
 import { MenuView } from './MenuView';
 import { StaffView } from './StaffView';
+import { ShiftsView, computeShiftDurationHours } from './ShiftsView';
 import { TablesView } from './TablesView';
 import { BackupManagerView } from './BackupManagerView';
 import { Card, CardHeader, CardContent } from '../ui/Card.jsx';
@@ -33,6 +34,13 @@ const DEFAULT_ADMIN_USERS = [
   { id: 1, name: 'Quản trị viên', username: 'admin', email: 'admin@aura.vn', role: 'admin', shift: 'Toàn ca (Quản lý nhà hàng)', phone: '0901.888.999', is_active: 1 },
   { id: 2, name: 'Thu Hằng', username: 'thuhang', email: 'thuhang@aura.vn', role: 'cashier', shift: 'Ca sáng (07:00 - 15:00)', phone: '0912.345.678', is_active: 1 },
   { id: 3, name: 'Minh Trí', username: 'minhtri', email: 'minhtri@aura.vn', role: 'cashier', shift: 'Ca chiều (15:00 - 23:00)', phone: '0987.654.321', is_active: 1 },
+];
+
+const DEFAULT_ADMIN_SHIFTS = [
+  { id: 1, name: 'Ca sáng', code: 'CA_SANG', start_time: '07:00', end_time: '15:00', description: 'Ca phục vụ buổi sáng - trưa', is_active: true, sort_order: 1 },
+  { id: 2, name: 'Ca chiều', code: 'CA_CHIEU', start_time: '15:00', end_time: '23:00', description: 'Ca phục vụ buổi chiều - tối', is_active: true, sort_order: 2 },
+  { id: 3, name: 'Ca tối', code: 'CA_TOI', start_time: '17:00', end_time: '23:00', description: 'Ca tăng cường khung giờ tối', is_active: true, sort_order: 3 },
+  { id: 4, name: 'Toàn ca', code: 'TOAN_CA', start_time: '07:00', end_time: '23:00', description: 'Toàn thời gian (Quản lý nhà hàng)', is_active: true, sort_order: 4 },
 ];
 
 const DEFAULT_ADMIN_CATEGORIES = (initialMockData?.menuList || []).map(c => ({
@@ -451,7 +459,10 @@ export function AdminDashboard({ onBackToPos, currentUser, initialTab = 'overvie
     {
       key: 'users_group',
       label: t('admin.staff'),
-      children: [{ key: 'users', label: t('admin.staffList') }]
+      children: [
+        { key: 'users', label: t('admin.staffList') },
+        { key: 'shifts', label: t('admin.staffShifts') || 'Quản lý ca làm việc' },
+      ]
     },
     {
       key: 'tables_group',
@@ -629,6 +640,27 @@ export function AdminDashboard({ onBackToPos, currentUser, initialTab = 'overvie
   const [newUserDurationYears, setNewUserDurationYears] = useState('1');
   const [isSubmittingUser, setIsSubmittingUser] = useState(false);
 
+  // ── Shifts management state ──
+  const [shifts, setShifts] = useState(() => {
+    try {
+      const c = localStorage.getItem('aura_pos_admin_shifts');
+      if (c) {
+        const parsed = JSON.parse(c);
+        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+      }
+    } catch (e) {}
+    return DEFAULT_ADMIN_SHIFTS;
+  });
+  const [showShiftModal, setShowShiftModal] = useState(false);
+  const [editingShift, setEditingShift] = useState(null);
+  const [shiftName, setShiftName] = useState('');
+  const [shiftCode, setShiftCode] = useState('');
+  const [shiftStartTime, setShiftStartTime] = useState('07:00');
+  const [shiftEndTime, setShiftEndTime] = useState('15:00');
+  const [shiftDesc, setShiftDesc] = useState('');
+  const [shiftIsActive, setShiftIsActive] = useState(true);
+  const [isSubmittingShift, setIsSubmittingShift] = useState(false);
+
   // ── Renew Account Confirmation Modal ──
   const [renewModalState, setRenewModalState] = useState({
     isOpen: false,
@@ -707,9 +739,10 @@ export function AdminDashboard({ onBackToPos, currentUser, initialTab = 'overvie
       api.getAdminPromotions(),
       api.getAdminAreas(),
       api.getAdminTables(),
+      api.getAdminShifts(),
     ]);
 
-    const [statsRes, usersRes, menuRes, catsRes, custsRes, promosRes, areasRes, tablesRes] = results;
+    const [statsRes, usersRes, menuRes, catsRes, custsRes, promosRes, areasRes, tablesRes, shiftsRes] = results;
 
     if (statsRes.status === 'fulfilled' && statsRes.value?.stats) {
       setStats(statsRes.value.stats);
@@ -789,6 +822,16 @@ export function AdminDashboard({ onBackToPos, currentUser, initialTab = 'overvie
         try { localStorage.setItem('aura_pos_admin_tables', JSON.stringify(r.tables)); } catch (e) {}
       }
     } else if (tablesRes.status === 'rejected' && isConnErr(tablesRes.reason)) {
+      offlineDetected = true;
+    }
+
+    if (shiftsRes.status === 'fulfilled') {
+      const r = shiftsRes.value;
+      if (r?.shifts && Array.isArray(r.shifts)) {
+        setShifts(r.shifts);
+        try { localStorage.setItem('aura_pos_admin_shifts', JSON.stringify(r.shifts)); } catch (e) {}
+      }
+    } else if (shiftsRes.status === 'rejected' && isConnErr(shiftsRes.reason)) {
       offlineDetected = true;
     }
 
@@ -975,11 +1018,128 @@ export function AdminDashboard({ onBackToPos, currentUser, initialTab = 'overvie
     setNewUserEmail('');
     setNewUserPassword('123456');
     setNewUserRole('cashier');
-    setNewUserShift('Ca sáng (07:00 - 15:00)');
+    const firstActiveShift = shifts.find(s => s.is_active !== false);
+    setNewUserShift(firstActiveShift ? `${firstActiveShift.name} (${firstActiveShift.start_time} - ${firstActiveShift.end_time})` : 'Ca sáng (07:00 - 15:00)');
     setNewUserPhone('');
     setNewUserIsActive(true);
     setNewUserDurationYears('1');
     setShowAddUserModal(true);
+  };
+
+  // ── Shift management helpers ──
+  const openAddShift = () => {
+    setEditingShift(null);
+    setShiftName('');
+    setShiftCode('');
+    setShiftStartTime('07:00');
+    setShiftEndTime('15:00');
+    setShiftDesc('');
+    setShiftIsActive(true);
+    setShowShiftModal(true);
+  };
+
+  const openEditShift = (s) => {
+    setEditingShift(s);
+    setShiftName(s.name || '');
+    setShiftCode(s.code || '');
+    setShiftStartTime(s.start_time || '07:00');
+    setShiftEndTime(s.end_time || '15:00');
+    setShiftDesc(s.description || '');
+    setShiftIsActive(s.is_active !== undefined ? Boolean(s.is_active) : true);
+    setShowShiftModal(true);
+  };
+
+  const handleSaveShift = async (e) => {
+    e.preventDefault();
+    if (!shiftName.trim()) return alert(t('admin.shiftsView.enterNameAlert'));
+    if (isSubmittingShift) return;
+    setIsSubmittingShift(true);
+
+    const payload = {
+      name: shiftName.trim(),
+      code: shiftCode.trim() || undefined,
+      start_time: shiftStartTime || '07:00',
+      end_time: shiftEndTime || '15:00',
+      description: shiftDesc.trim(),
+      is_active: shiftIsActive ? 1 : 0,
+    };
+
+    setShowShiftModal(false);
+
+    if (editingShift) {
+      try {
+        const res = await api.updateAdminShift(editingShift.id, payload);
+        if (res?.shift) {
+          setShifts(prev => {
+            const next = prev.map(s => String(s.id) === String(editingShift.id) ? res.shift : s);
+            try { localStorage.setItem('aura_pos_admin_shifts', JSON.stringify(next)); } catch (err) {}
+            return next;
+          });
+          // Reload users to sync updated shift names if changed
+          api.getUsers().then(uRes => {
+            if (uRes?.users) setUsers(uRes.users);
+          }).catch(() => {});
+        }
+        showAdminToast(t('admin.shiftsView.updateSuccess'), 'success');
+      } catch (err) {
+        console.warn('API updateAdminShift warning:', err);
+        showAdminToast(err?.response?.data?.message || t('admin.shiftsView.saveError'), 'error');
+      } finally {
+        setIsSubmittingShift(false);
+      }
+    } else {
+      const tempId = Date.now();
+      const optimistic = { id: tempId, ...payload, code: payload.code || 'CA_MOI' };
+      setShifts(prev => {
+        const next = [...prev, optimistic];
+        try { localStorage.setItem('aura_pos_admin_shifts', JSON.stringify(next)); } catch (err) {}
+        return next;
+      });
+      try {
+        const res = await api.addAdminShift(payload);
+        if (res?.shift) {
+          setShifts(prev => {
+            const next = prev.map(s => s.id === tempId ? res.shift : s);
+            try { localStorage.setItem('aura_pos_admin_shifts', JSON.stringify(next)); } catch (err) {}
+            return next;
+          });
+        }
+        showAdminToast(t('admin.shiftsView.addSuccess'), 'success');
+      } catch (err) {
+        console.warn('API addAdminShift warning:', err);
+        setShifts(prev => prev.filter(s => s.id !== tempId));
+        showAdminToast(err?.response?.data?.message || t('admin.shiftsView.saveError'), 'error');
+      } finally {
+        setIsSubmittingShift(false);
+      }
+    }
+  };
+
+  const handleDeleteShift = (s) => {
+    const shiftObj = typeof s === 'object' ? s : shifts.find(item => String(item.id) === String(s));
+    if (!shiftObj) return;
+
+    setDeleteModalState({
+      isOpen: true,
+      title: t('admin.shiftsView.confirmDeleteTitle'),
+      message: t('admin.shiftsView.confirmDeleteMessage'),
+      itemName: `${shiftObj.name} (${shiftObj.start_time} - ${shiftObj.end_time})`,
+      warningText: t('admin.shiftsView.confirmDeleteWarning'),
+      onConfirm: async () => {
+        closeDeleteModal();
+        setShifts(prev => {
+          const next = prev.filter(item => String(item.id) !== String(shiftObj.id));
+          try { localStorage.setItem('aura_pos_admin_shifts', JSON.stringify(next)); } catch (err) {}
+          return next;
+        });
+        try {
+          await api.deleteAdminShift(shiftObj.id);
+          showAdminToast(t('admin.shiftsView.deleteSuccess'), 'success');
+        } catch (err) {
+          console.warn('API deleteAdminShift warning:', err);
+        }
+      }
+    });
   };
 
   const openEditUser = (u) => {
@@ -2074,12 +2234,24 @@ export function AdminDashboard({ onBackToPos, currentUser, initialTab = 'overvie
         {activeTab === 'users' && (
           <StaffView
             users={users}
+            shifts={shifts}
             currentUser={currentUser}
             onOpenAddUser={openAddUser}
             onOpenEditUser={openEditUser}
             onDeleteUser={handleDeleteUser}
             onRenewUser={handleRenewUser}
             onOpenImportUser={() => setShowImportUserModal(true)}
+          />
+        )}
+
+        {/* ─── TAB: SHIFTS (Quản lý ca làm việc) ─── */}
+        {activeTab === 'shifts' && (
+          <ShiftsView
+            shifts={shifts}
+            users={users}
+            onOpenAddShift={openAddShift}
+            onOpenEditShift={openEditShift}
+            onDeleteShift={handleDeleteShift}
           />
         )}
 
@@ -2294,9 +2466,17 @@ export function AdminDashboard({ onBackToPos, currentUser, initialTab = 'overvie
                 <div>
                   <label style={labelStyle}>{t('admin.shift')}:</label>
                   <select value={newUserShift} onChange={e => setNewUserShift(e.target.value)} style={inputStyle}>
-                    <option value="Ca sáng (07:00 - 15:00)">{t('header.morningShift')} (07:00 - 15:00)</option>
-                    <option value="Ca chiều (15:00 - 23:00)">{t('header.afternoonShift')} (15:00 - 23:00)</option>
-                    <option value="Toàn ca (Quản lý nhà hàng)">{t('header.fullShift')}</option>
+                    {shifts.filter(s => s.is_active !== false).map(s => {
+                      const val = `${s.name} (${s.start_time} - ${s.end_time})`;
+                      return (
+                        <option key={s.id} value={val}>
+                          {val}
+                        </option>
+                      );
+                    })}
+                    {newUserShift && !shifts.some(s => `${s.name} (${s.start_time} - ${s.end_time})` === newUserShift) && (
+                      <option value={newUserShift}>{getShiftLabel(newUserShift)}</option>
+                    )}
                   </select>
                 </div>
               </div>
@@ -2902,6 +3082,112 @@ export function AdminDashboard({ onBackToPos, currentUser, initialTab = 'overvie
           alert(res?.message || t('admin.importUserSuccess') || 'Đã nhập thành công danh sách nhân viên!');
         }}
       />
+
+      {/* ══════════════ MODAL: ADD / EDIT SHIFT ══════════════ */}
+      {showShiftModal && (
+        <div style={{ position: 'fixed', inset: 0, backgroundColor: 'rgba(15,23,42,0.65)', backdropFilter: 'blur(3px)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 320, padding: '20px' }}>
+          <div style={{ width: '440px', maxWidth: '100%', backgroundColor: '#fff', borderRadius: '12px', padding: '24px', boxShadow: '0 20px 25px -5px rgba(0,0,0,0.2)' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
+              <h3 style={{ fontSize: '16px', fontWeight: 800, margin: 0, display: 'flex', alignItems: 'center', gap: '8px' }}>
+                <Clock size={18} color="#1B5E20" />
+                <span>{editingShift ? t('admin.shiftsView.editShift') : t('admin.shiftsView.createShiftTitle')}</span>
+              </h3>
+              <button onClick={() => setShowShiftModal(false)} style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#64748b' }}>
+                <X size={20} />
+              </button>
+            </div>
+            <form onSubmit={handleSaveShift} style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+              <div>
+                <label style={labelStyle}>{t('admin.shiftsView.nameLabel')}: <span style={{ color: '#ef4444' }}>*</span></label>
+                <input
+                  required
+                  type="text"
+                  placeholder={t('admin.shiftsView.namePlaceholder')}
+                  value={shiftName}
+                  onChange={e => setShiftName(e.target.value)}
+                  style={inputStyle}
+                />
+              </div>
+
+              <div>
+                <label style={labelStyle}>{t('admin.shiftsView.codeLabel')}:</label>
+                <input
+                  type="text"
+                  placeholder={t('admin.shiftsView.codePlaceholder')}
+                  value={shiftCode}
+                  onChange={e => setShiftCode(e.target.value.toUpperCase())}
+                  style={inputStyle}
+                />
+              </div>
+
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
+                <div>
+                  <label style={labelStyle}>{t('admin.shiftsView.startTimeLabel')}: <span style={{ color: '#ef4444' }}>*</span></label>
+                  <input
+                    required
+                    type="time"
+                    value={shiftStartTime}
+                    onChange={e => setShiftStartTime(e.target.value)}
+                    style={inputStyle}
+                  />
+                </div>
+                <div>
+                  <label style={labelStyle}>{t('admin.shiftsView.endTimeLabel')}: <span style={{ color: '#ef4444' }}>*</span></label>
+                  <input
+                    required
+                    type="time"
+                    value={shiftEndTime}
+                    onChange={e => setShiftEndTime(e.target.value)}
+                    style={inputStyle}
+                  />
+                </div>
+              </div>
+
+              <div style={{
+                padding: '8px 10px',
+                borderRadius: '6px',
+                backgroundColor: '#f0fdf4',
+                border: '1px solid #bbf7d0',
+                fontSize: '12px',
+                color: '#166534',
+                fontWeight: 600
+              }}>
+                ⏱ {t('admin.shiftsView.colDuration')}: <strong>{computeShiftDurationHours(shiftStartTime, shiftEndTime)} {t('admin.shiftsView.hoursUnit')}</strong>
+              </div>
+
+              <div>
+                <label style={labelStyle}>{t('admin.shiftsView.descLabel')}:</label>
+                <input
+                  type="text"
+                  placeholder={t('admin.shiftsView.descPlaceholder')}
+                  value={shiftDesc}
+                  onChange={e => setShiftDesc(e.target.value)}
+                  style={inputStyle}
+                />
+              </div>
+
+              <div>
+                <label style={labelStyle}>{t('status')}:</label>
+                <select
+                  value={shiftIsActive ? '1' : '0'}
+                  onChange={e => setShiftIsActive(e.target.value === '1')}
+                  style={inputStyle}
+                >
+                  <option value="1">{t('admin.shiftsView.activeStatus')}</option>
+                  <option value="0">{t('admin.shiftsView.inactiveStatus')}</option>
+                </select>
+              </div>
+
+              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px', marginTop: '10px' }}>
+                <button type="button" onClick={() => setShowShiftModal(false)} style={btnSecondary}>{t('cancel')}</button>
+                <button type="submit" disabled={isSubmittingShift} style={{ ...btnPrimary, opacity: isSubmittingShift ? 0.7 : 1 }}>
+                  {isSubmittingShift ? '...' : (editingShift ? t('update') : t('admin.saveToDb'))}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
 
       {/* ══════════════ MODAL: RENEW ACCOUNT CONFIRMATION ══════════════ */}
       {renewModalState.isOpen && renewModalState.user && (

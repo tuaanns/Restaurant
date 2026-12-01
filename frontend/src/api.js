@@ -301,6 +301,27 @@ export const api = {
     return res.data;
   },
 
+  // Quản lý Ca Làm Việc (Admin Shifts)
+  getAdminShifts: async () => {
+    const res = await axios.get(`${API_ROOT}/admin/shifts`);
+    return res.data;
+  },
+
+  addAdminShift: async (data) => {
+    const res = await axios.post(`${API_ROOT}/admin/shifts`, data);
+    return res.data;
+  },
+
+  updateAdminShift: async (id, data) => {
+    const res = await axios.patch(`${API_ROOT}/admin/shifts/${id}`, data);
+    return res.data;
+  },
+
+  deleteAdminShift: async (id) => {
+    const res = await axios.delete(`${API_ROOT}/admin/shifts/${id}`);
+    return res.data;
+  },
+
   // Quản lý Khuyến Mãi (Admin Promotions)
   getAdminPromotions: async () => {
     const res = await axios.get(`${API_ROOT}/admin/promotions`);

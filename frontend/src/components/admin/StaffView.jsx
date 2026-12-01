@@ -11,6 +11,7 @@ import { DatePicker } from '../ui/DatePicker';
 
 export function StaffView({
   users = [],
+  shifts = [],
   currentUser,
   onOpenAddUser,
   onOpenEditUser,
@@ -333,10 +334,20 @@ export function StaffView({
             }}
           >
             <option value="all">{t('all') || 'Tất cả các ca'}</option>
-            <option value="sáng">{t('admin.shiftMorning') || 'Ca sáng (07:00 - 15:00)'}</option>
-            <option value="chiều">{t('admin.shiftAfternoon') || 'Ca chiều (15:00 - 23:00)'}</option>
-            <option value="tối">{t('admin.shiftNight') || 'Ca tối (17:00 - 23:00)'}</option>
-            <option value="Toàn ca">{t('admin.shiftFull') || 'Toàn ca'}</option>
+            {shifts && shifts.length > 0 ? (
+              shifts.map(s => (
+                <option key={s.id} value={s.name}>
+                  {s.name} ({s.start_time} - {s.end_time})
+                </option>
+              ))
+            ) : (
+              <>
+                <option value="sáng">{t('admin.shiftMorning') || 'Ca sáng (07:00 - 15:00)'}</option>
+                <option value="chiều">{t('admin.shiftAfternoon') || 'Ca chiều (15:00 - 23:00)'}</option>
+                <option value="tối">{t('admin.shiftNight') || 'Ca tối (17:00 - 23:00)'}</option>
+                <option value="Toàn ca">{t('admin.shiftFull') || 'Toàn ca'}</option>
+              </>
+            )}
           </select>
         </div>
 

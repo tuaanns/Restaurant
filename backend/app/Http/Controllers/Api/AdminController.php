@@ -11,6 +11,7 @@ use App\Models\Category;
 use App\Models\DiningTable;
 use App\Models\Area;
 use App\Models\User;
+use App\Models\Shift;
 use App\Models\Customer;
 use App\Models\Promotion;
 use App\Models\CashTransaction;
@@ -885,6 +886,109 @@ class AdminController extends Controller
         return response()->json([
             'success' => true,
             'message' => 'Đã xóa khu vực!'
+        ]);
+    }
+
+    /**
+     * Quản lý Ca làm việc nhân viên (Shifts)
+     */
+    public function getShifts()
+    {
+        $shifts = Shift::orderBy('sort_order')->orderBy('id')->get();
+        return response()->json([
+            'success' => true,
+            'shifts' => $shifts
+        ]);
+    }
+
+    public function addShift(Request $request)
+    {
+        $request->validate([
+            'name' => 'required|string|max:100',
+            'code' => 'nullable|string|max:50|unique:shifts,code',
+            'start_time' => 'required|string|max:10',
+            'end_time' => 'required|string|max:10',
+            'description' => 'nullable|string|max:255',
+            'is_active' => 'nullable|boolean',
+            'sort_order' => 'nullable|integer',
+        ]);
+
+        $rawCode = trim((string) $request->input('code', ''));
+        $code = $rawCode !== '' ? Str::upper(Str::slug($rawCode, '_')) : Str::upper(Str::slug($request->name, '_'));
+        if ($code === '') {
+            $code = 'CA_' . time();
+        }
+        $baseCode = $code;
+        $counter = 1;
+        while (Shift::where('code', $code)->exists()) {
+            $code = $baseCode . '_' . $counter++;
+        }
+
+        $shift = Shift::create([
+            'name' => trim($request->name),
+            'code' => $code,
+            'start_time' => trim($request->start_time),
+            'end_time' => trim($request->end_time),
+            'description' => $request->input('description', ''),
+            'is_active' => $request->has('is_active') ? (bool)$request->is_active : true,
+            'sort_order' => $request->sort_order !== null ? (int)$request->sort_order : ((int)Shift::max('sort_order') + 1),
+        ]);
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Đã thêm ca làm việc mới!',
+            'shift' => $shift
+        ]);
+    }
+
+    public function updateShift(Request $request, $id)
+    {
+        $shift = Shift::findOrFail($id);
+        $request->validate([
+            'name' => 'required|string|max:100',
+            'code' => 'nullable|string|max:50|unique:shifts,code,' . $id,
+            'start_time' => 'required|string|max:10',
+            'end_time' => 'required|string|max:10',
+            'description' => 'nullable|string|max:255',
+            'is_active' => 'nullable|boolean',
+            'sort_order' => 'nullable|integer',
+        ]);
+
+        $oldLabel = "{$shift->name} ({$shift->start_time} - {$shift->end_time})";
+        $oldName = $shift->name;
+
+        $rawCode = trim((string) $request->input('code', ''));
+        $nextCode = $rawCode !== '' ? Str::upper(Str::slug($rawCode, '_')) : $shift->code;
+
+        $shift->update([
+            'name' => trim($request->name),
+            'code' => $nextCode,
+            'start_time' => trim($request->start_time),
+            'end_time' => trim($request->end_time),
+            'description' => $request->input('description', ''),
+            'is_active' => $request->has('is_active') ? (bool)$request->is_active : $shift->is_active,
+            'sort_order' => $request->sort_order !== null ? (int)$request->sort_order : $shift->sort_order,
+        ]);
+
+        $newLabel = "{$shift->name} ({$shift->start_time} - {$shift->end_time})";
+        if ($oldLabel !== $newLabel) {
+            User::where('shift', $oldLabel)->orWhere('shift', $oldName)->update(['shift' => $newLabel]);
+        }
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Đã cập nhật ca làm việc!',
+            'shift' => $shift->fresh()
+        ]);
+    }
+
+    public function deleteShift($id)
+    {
+        $shift = Shift::findOrFail($id);
+        $shift->delete();
+        return response()->json([
+            'success' => true,
+            'message' => 'Đã xóa ca làm việc!'
         ]);
     }
 

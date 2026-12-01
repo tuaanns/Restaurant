@@ -86,6 +86,12 @@ Route::prefix('admin')->middleware(['auth:sanctum', 'role:admin'])->group(functi
     Route::patch('/areas/{id}', [AdminController::class, 'updateArea']);
     Route::delete('/areas/{id}', [AdminController::class, 'deleteArea']);
 
+    // Quản lý Ca Làm Việc Nhân Viên (Shifts) - Danh sách, Thêm/Sửa/Xóa
+    Route::get('/shifts', [AdminController::class, 'getShifts']);
+    Route::post('/shifts', [AdminController::class, 'addShift']);
+    Route::patch('/shifts/{id}', [AdminController::class, 'updateShift']);
+    Route::delete('/shifts/{id}', [AdminController::class, 'deleteShift']);
+
     // Quản lý Khuyến Mãi (Promotions) - Danh sách, Thêm/Sửa/Xóa
     Route::get('/promotions', [AdminController::class, 'getPromotions']);
     Route::post('/promotions', [AdminController::class, 'addPromotion']);
